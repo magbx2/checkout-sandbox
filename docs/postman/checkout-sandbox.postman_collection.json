@@ -1,0 +1,135 @@
+{
+  "info": {
+    "name": "Checkout Sandbox API",
+    "description": "End-to-end collection for the single-product credit card checkout API (001-checkout-payment-backend).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "productId", "value": "a0000000-0000-4000-8000-000000000001" },
+    { "key": "transactionId", "value": "" },
+    { "key": "idempotencyKey", "value": "postman-key-0001" },
+    { "key": "acceptanceToken", "value": "fake_acceptance_token" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "GET /products",
+          "request": { "method": "GET", "url": "{{baseUrl}}/products" }
+        },
+        {
+          "name": "GET /products/:id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/products/{{productId}}" }
+        },
+        {
+          "name": "GET /products/:id (404)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/products/a0000000-0000-4000-8000-000000000099" }
+        },
+        {
+          "name": "GET /config/fees",
+          "request": { "method": "GET", "url": "{{baseUrl}}/config/fees" }
+        }
+      ]
+    },
+    {
+      "name": "Checkout",
+      "item": [
+        {
+          "name": "POST /transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('transactionId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "url": "{{baseUrl}}/transactions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"quantity\": 1,\n  \"customer\": {\n    \"fullName\": \"Juan Pérez\",\n    \"email\": \"juan.perez@example.com\",\n    \"phone\": \"3001234567\"\n  },\n  \"delivery\": {\n    \"addressLine\": \"Calle 123 #45-67\",\n    \"city\": \"Bogotá\",\n    \"department\": \"Cundinamarca\",\n    \"postalCode\": \"110111\",\n    \"contactPhone\": \"3001234567\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /transactions/:id/payments (approved)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/transactions/{{transactionId}}/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardToken\": \"tok_test_approved_4242\",\n  \"acceptanceToken\": \"{{acceptanceToken}}\",\n  \"installments\": 1,\n  \"cardBrand\": \"VISA\",\n  \"cardLast4\": \"4242\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /transactions/:id/payments (declined)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/transactions/{{transactionId}}/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardToken\": \"tok_test_declined_0002\",\n  \"acceptanceToken\": \"{{acceptanceToken}}\",\n  \"installments\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /transactions/:id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/transactions/{{transactionId}}" }
+        }
+      ]
+    },
+    {
+      "name": "Webhooks",
+      "item": [
+        {
+          "name": "POST /webhooks/payments (invalid signature)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/webhooks/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"transaction.updated\",\n  \"data\": {\n    \"transaction\": {\n      \"id\": \"gateway-1\",\n      \"reference\": \"TX-20261210-ABC123\",\n      \"status\": \"APPROVED\",\n      \"amount_in_cents\": 3100000,\n      \"currency\": \"COP\"\n    }\n  },\n  \"timestamp\": 1700000000,\n  \"signature\": { \"properties\": [\"transaction.id\"], \"checksum\": \"invalid\" }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read-only resources",
+      "item": [
+        {
+          "name": "GET /customers/:id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/customers/00000000-0000-4000-8000-000000000001" }
+        },
+        {
+          "name": "GET /deliveries/:id",
+          "request": { "method": "GET", "url": "{{baseUrl}}/deliveries/00000000-0000-4000-8000-000000000001" }
+        }
+      ]
+    }
+  ]
+}

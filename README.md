@@ -1,0 +1,205 @@
+# Checkout Sandbox
+
+Mobile-first single-product checkout for credit card payments, built as a two-package
+monorepo: a NestJS backend that orchestrates the payment gateway and inventory, and a
+React SPA that guides shoppers through the 5-screen checkout flow.
+
+The repository follows Hexagonal Architecture, Railway-Oriented Programming on the
+backend, a strict TypeScript configuration in both packages, and enforced coverage gates.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User[Usuario móvil] --> SPA[React SPA]
+  SPA -->|/api/v1| API[NestJS API]
+  SPA -->|tokenización directa| Gateway[Payment Gateway Sandbox]
+  API -->|cargo y consulta| Gateway
+  API --> DB[(PostgreSQL)]
+```
+
+```mermaid
+flowchart TB
+  subgraph Interface
+    Controllers[Controllers + DTOs]
+  end
+  subgraph Application
+    UseCases[Use cases returning Result T,E]
+  end
+  subgraph Domain
+    Entities[Entities + Ports]
+  end
+  subgraph Infrastructure
+    ORM[TypeORM repositories]
+    HTTP[Gateway HTTP adapter]
+  end
+  Controllers --> UseCases
+  UseCases --> Entities
+  ORM -.implements.-> Entities
+  HTTP -.implements.-> Entities
+```
+
+```mermaid
+erDiagram
+  PRODUCTS ||--o{ TRANSACTIONS : "ordered in"
+  CUSTOMERS ||--o{ TRANSACTIONS : "places"
+  PRODUCTS ||--o{ DELIVERIES : "fulfilled in"
+  CUSTOMERS ||--o{ DELIVERIES : "receives"
+  TRANSACTIONS ||--o| DELIVERIES : "generates on APPROVED"
+```
+
+## Monorepo layout
+
+```text
+backend/    NestJS 10 REST API (products, customers, transactions, deliveries, payments, webhooks)
+frontend/   React 18 + Vite + Redux Toolkit SPA
+infra/      Terraform for S3 + CloudFront, ECR + App Runner, RDS PostgreSQL and SSM
+docs/       Exported Postman collection
+```
+
+## Quickstart
+
+Prerequisites: Node.js 20+, npm 10+, Docker and Docker Compose v2.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- API health: `http://localhost:3000/api/v1/health`
+- Swagger UI: `http://localhost:3000/docs`
+- SPA: `http://localhost:5173`
+- Postman: `docs/postman/checkout-sandbox.postman_collection.json`
+
+The compose stack starts PostgreSQL, applies migrations, seeds six demo products
+(including one low-stock item with `stock = 1` and one out-of-stock item), and runs the
+API with the deterministic fake gateway adapter. Set `PAYMENT_GATEWAY_DRIVER=http` to
+use the payment gateway sandbox.
+
+### Local commands
+
+```bash
+npm --prefix backend run lint
+npm --prefix backend run typecheck
+npm --prefix backend run test:cov
+npm --prefix backend run test:integration
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run test:cov
+npm --prefix frontend run build
+```
+
+## Environment variables
+
+| Variable | Purpose | Default |
+|----------|---------|---------|
+| `DATABASE_URL` | PostgreSQL connection string | `postgres://checkout:checkout@localhost:5432/checkout` |
+| `PORT` | API port | `3000` |
+| `BASE_FEE_IN_CENTS` | Fixed base fee in COP centavos | `300000` |
+| `DELIVERY_FEE_IN_CENTS` | Fixed delivery fee in COP centavos | `800000` |
+| `GATEWAY_BASE_URL` | Payment gateway base URL | `https://sandbox.payments.example/v1` |
+| `GATEWAY_PUBLIC_KEY` | Gateway public key (also used by card tokenization) | empty |
+| `GATEWAY_PRIVATE_KEY` | Gateway private key | empty |
+| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | empty |
+| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | empty |
+| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for payment gateway | `fake` |
+| `GATEWAY_POLL_MAX_ATTEMPTS` | Bounded payment polling attempts | `4` |
+| `GATEWAY_POLL_INTERVAL_MS` | Base polling backoff | `750` |
+| `FRONTEND_ORIGIN` | CORS allowlist and seeded image origin | `http://localhost:5173` |
+| `VITE_API_BASE_URL` | SPA API base URL | `http://localhost:3000/api/v1` |
+| `VITE_GATEWAY_PUBLIC_URL` | Gateway URL used for card tokenization | `https://sandbox.payments.example/v1` |
+| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | empty |
+
+Never commit `.env`. Only `.env.example` is versioned.
+
+## API endpoints (`/api/v1`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/health` | Load-balancer health check |
+| `GET` | `/products` | Seeded catalog with live stock |
+| `GET` | `/products/:id` | Product detail (`404` Problem Details when missing) |
+| `GET` | `/config/fees` | Base fee, delivery fee, currency and acceptance terms |
+| `POST` | `/transactions` | Create a `PENDING` transaction (`Idempotency-Key` required) |
+| `GET` | `/transactions/:id` | Status, amounts, product, masked card and delivery |
+| `POST` | `/transactions/:id/payments` | Execute the card payment against the gateway |
+| `POST` | `/webhooks/payments` | Signed, idempotent gateway event reconciliation |
+| `GET` | `/customers/:id` | Read-only customer representation |
+| `GET` | `/deliveries/:id` | Read-only delivery representation |
+
+All errors use RFC 7807 `application/problem+json` with `type`, `title`, `status`,
+`detail`, `instance` and `code`.
+
+### Payment guarantees
+
+- Stock is decremented only when a payment is approved, through a conditional
+  `UPDATE ... WHERE stock >= quantity` inside the same database transaction that
+  creates the delivery and flips the status to `APPROVED`.
+- Concurrent approvals for the last unit produce exactly one `APPROVED` transaction;
+  the loser is recorded as `ERROR` with `Insufficient stock at approval time` and HTTP
+  `409`, and a best-effort void is attempted.
+- Duplicate `Idempotency-Key` values return the original transaction. Duplicate
+  payments and webhooks are idempotent because terminal transactions are never
+  re-finalized.
+- Full PANs and CVCs never reach the API; only `card_brand` and `card_last4` are stored.
+
+## Sandbox test cards
+
+The bundled fake gateway maps token substrings to outcomes, so local and CI runs are
+deterministic:
+
+| Token | Outcome |
+|-------|---------|
+| `tok_test_approved_4242` | `APPROVED` with a delivery and stock deduction |
+| `tok_test_declined_0002` | `DECLINED`, stock unchanged |
+| `tok_test_error_0001` | `ERROR`, stock unchanged |
+| `tok_test_voided_0001` | `VOIDED`, stock unchanged |
+| `tok_test_pending_0001` | `PENDING`, reconciled by polling or webhook |
+
+For the real payment gateway sandbox use its documented test cards and set
+`PAYMENT_GATEWAY_DRIVER=http`.
+
+## Test coverage
+
+Backend suite: **95 tests** across unit, controller, architecture and PostgreSQL
+integration tests.
+
+| Package | Statements | Branches | Functions | Lines |
+|---------|-----------|----------|-----------|-------|
+| backend | 96.33% | 84.90% | 93.98% | 96.38% |
+| frontend | see frontend section | — | — | — |
+
+Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
+application layers. Integration tests connect to an ephemeral PostgreSQL database:
+
+```bash
+docker run -d --rm --name payment-gateway-test-postgres \
+  -e POSTGRES_USER=checkout -e POSTGRES_PASSWORD=checkout -e POSTGRES_DB=checkout_test \
+  -p 5433:5432 postgres:16-alpine
+TEST_DATABASE_URL=postgres://checkout:checkout@localhost:5433/checkout_test \
+  npm --prefix backend run test:integration
+```
+
+## Infrastructure and delivery
+
+`infra/` provisions a private S3 bucket behind CloudFront with OAC and security headers,
+an ECR repository plus App Runner service over HTTPS, a free-tier eligible RDS PostgreSQL
+instance, and SSM parameters for `DATABASE_URL` and gateway secrets. GitHub Actions runs
+lint, typecheck, coverage, `npm audit`, the Docker build, and deploys from `main`.
+
+## Trade-offs
+
+- **App Runner over ECS Fargate** keeps the deployment minimal and HTTPS-managed, at the
+  cost of less control over networking than a full ECS service.
+- **Fake gateway adapter as the default** makes local and CI runs deterministic; the real
+  payment real gateway adapter is enabled explicitly.
+- **Server-side polling** is bounded to stay inside an HTTP request lifecycle; slower
+  outcomes are recovered through `GET /transactions/:id` or signed webhooks.
+- **Shipping snapshot on the transaction** defers delivery creation until approval, so
+  declined or pending transactions never leave partial fulfillment rows.
+
+## AI assistance
+
+AI assistance was used to draft and review specifications, implementation, and tests.
+Every generated change was validated with lint, strict typechecking, automated tests,
+and coverage gates before being committed.

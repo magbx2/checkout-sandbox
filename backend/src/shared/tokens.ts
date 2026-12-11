@@ -1,0 +1,11 @@
+export const APP_CONFIG = Symbol('APP_CONFIG');
+export const CLOCK = Symbol('CLOCK');
+export const ID_GENERATOR = Symbol('ID_GENERATOR');
+export const PRODUCT_REPOSITORY = Symbol('PRODUCT_REPOSITORY');
+export const CUSTOMER_REPOSITORY = Symbol('CUSTOMER_REPOSITORY');
+export const TRANSACTION_REPOSITORY = Symbol('TRANSACTION_REPOSITORY');
+export const DELIVERY_REPOSITORY = Symbol('DELIVERY_REPOSITORY');
+export const TRANSACTION_FINALIZER = Symbol('TRANSACTION_FINALIZER');
+export const PAYMENT_GATEWAY = Symbol('PAYMENT_GATEWAY');
+export const DATA_SOURCE = Symbol('DATA_SOURCE');
+export const PRODUCT_SEEDER = Symbol('PRODUCT_SEEDER');
