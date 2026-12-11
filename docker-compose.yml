@@ -15,6 +15,13 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - '5173:80'
+
   backend:
     build: ./backend
     depends_on:
