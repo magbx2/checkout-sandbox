@@ -38,8 +38,8 @@ services:
       GATEWAY_INTEGRITY_SECRET: replace_me
       GATEWAY_EVENTS_SECRET: replace_me
       PAYMENT_GATEWAY_DRIVER: fake
+      DATABASE_MIGRATE: 'true'
       FRONTEND_ORIGIN: http://localhost:5173
-    command: sh -c "npm run migration:run && node dist/main.js"
     ports:
       - '3000:3000'
 
