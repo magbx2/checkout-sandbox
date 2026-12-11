@@ -198,6 +198,37 @@ token never enter Redux or `localStorage`; the token lives only in the in-memory
 details modal, while reloading after transaction creation reconciles the `PENDING`
 transaction through `GET /api/v1/transactions/:id`.
 
+### Real gateway mode
+
+By default Compose uses deterministic local adapters: `PAYMENT_GATEWAY_DRIVER=fake` and
+`VITE_GATEWAY_MOCK=true`. To exercise the provider sandbox end to end, set these values in
+the root `.env` and rebuild:
+
+```dotenv
+PAYMENT_GATEWAY_DRIVER=http
+GATEWAY_BASE_URL=<provider sandbox base URL>
+GATEWAY_PUBLIC_KEY=<public key>
+GATEWAY_PRIVATE_KEY=<private key>
+GATEWAY_INTEGRITY_SECRET=<integrity secret>
+GATEWAY_EVENTS_SECRET=<webhook secret>
+
+VITE_GATEWAY_MOCK=false
+VITE_GATEWAY_PUBLIC_URL=<provider sandbox base URL>
+VITE_GATEWAY_PUBLIC_KEY=<public key>
+```
+
+```bash
+docker compose up --build
+```
+
+The backend refuses to start in `http` mode when any required gateway credential is
+missing. Card validation in the SPA is generic (VISA/MasterCard prefix, length and Luhn
+checksum); there is no card-number allowlist. Any valid VISA or MasterCard test card issued
+by the provider is accepted, tokenized directly by the provider from the browser, and the
+provider decides whether the charge is approved or declined. The API only ever receives the
+resulting token. Hardcoded numbers exist exclusively in the local mock adapter used for
+demos and tests, never in the real gateway path.
+
 Card tokenization runs directly from the browser. By default the SPA uses a local mock
 mode so `docker compose up` works without gateway credentials; set
 `VITE_GATEWAY_MOCK=false` with real public credentials to call the gateway tokenization
@@ -216,14 +247,14 @@ npm --prefix frontend run build
 
 ## Test coverage
 
-Backend suite: **95 tests** across unit, controller, architecture and PostgreSQL
-integration tests. Frontend suite: **57 tests** covering validations, slices, thunks,
+Backend suite: **96 tests** across unit, controller, architecture and PostgreSQL
+integration tests. Frontend suite: **58 tests** covering validations, slices, thunks,
 storage persistence, route guards, accessibility and all 5 screens.
 
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
-| backend | 96.33% | 84.90% | 93.98% | 96.38% |
-| frontend | 96.95% | 87.09% | 96.02% | 97.61% |
+| backend | 96.38% | 85.04% | 94.11% | 96.44% |
+| frontend | 96.96% | 87.13% | 96.02% | 97.62% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:
