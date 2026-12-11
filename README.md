@@ -212,7 +212,7 @@ storage persistence, route guards, accessibility and all 5 screens.
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
 | backend | 96.33% | 84.90% | 93.98% | 96.38% |
-| frontend | 96.99% | 87.16% | 95.89% | 97.71% |
+| frontend | 97.00% | 87.16% | 95.91% | 97.71% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:
