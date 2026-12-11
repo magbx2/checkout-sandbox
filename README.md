@@ -71,7 +71,7 @@ docker compose up --build
 - SPA: `http://localhost:5173`
 - Postman: `docs/postman/checkout-sandbox.postman_collection.json`
 
-The compose stack starts PostgreSQL, applies migrations, seeds six demo products
+`docker compose` reads the root `.env` automatically. The Compose stack starts PostgreSQL, applies migrations, seeds six demo products
 (including one low-stock item with `stock = 1` and one out-of-stock item), and runs the
 API with the deterministic fake gateway adapter. Set `PAYMENT_GATEWAY_DRIVER=http` to
 use the payment gateway sandbox.
@@ -93,22 +93,32 @@ npm --prefix frontend run build
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `postgres://checkout:checkout@localhost:5432/checkout` |
-| `PORT` | API port | `3000` |
+| `DATABASE_URL` | PostgreSQL connection string (host `postgres` inside Compose) | `postgres://checkout:checkout@postgres:5432/checkout` |
+| `POSTGRES_USER` | PostgreSQL user created by the Compose database | `checkout` |
+| `POSTGRES_PASSWORD` | PostgreSQL password created by the Compose database | `checkout` |
+| `POSTGRES_DB` | PostgreSQL database name | `checkout` |
+| `POSTGRES_PORT` | Host port forwarded to PostgreSQL | `5432` |
+| `PORT` | API port inside and outside the container | `3000` |
+| `FRONTEND_PORT` | Host port for the SPA container | `5173` |
+| `FRONTEND_ORIGIN` | CORS allowlist and seeded image origin | `http://localhost:5173` |
+| `DATABASE_MIGRATE` | Run idempotent migrations on backend bootstrap | `true` |
+| `DATABASE_LOGGING` | Enable TypeORM query logging | `false` |
 | `BASE_FEE_IN_CENTS` | Fixed base fee in COP centavos | `300000` |
 | `DELIVERY_FEE_IN_CENTS` | Fixed delivery fee in COP centavos | `800000` |
 | `GATEWAY_BASE_URL` | Payment gateway base URL | `https://sandbox.payments.example/v1` |
-| `GATEWAY_PUBLIC_KEY` | Gateway public key (also used by card tokenization) | empty |
-| `GATEWAY_PRIVATE_KEY` | Gateway private key | empty |
-| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | empty |
-| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | empty |
-| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for payment gateway | `fake` |
+| `GATEWAY_PUBLIC_KEY` | Gateway public key | `pub_test_replace_me` |
+| `GATEWAY_PRIVATE_KEY` | Gateway private key | `prv_test_replace_me` |
+| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | `replace_me` |
+| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | `replace_me` |
+| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for the real gateway | `fake` |
 | `GATEWAY_POLL_MAX_ATTEMPTS` | Bounded payment polling attempts | `4` |
 | `GATEWAY_POLL_INTERVAL_MS` | Base polling backoff | `750` |
-| `FRONTEND_ORIGIN` | CORS allowlist and seeded image origin | `http://localhost:5173` |
-| `VITE_API_BASE_URL` | SPA API base URL | `http://localhost:3000/api/v1` |
+| `VITE_API_BASE_URL` | SPA API base URL baked at build time | `http://localhost:3000/api/v1` |
 | `VITE_GATEWAY_PUBLIC_URL` | Gateway URL used for card tokenization | `https://sandbox.payments.example/v1` |
-| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | empty |
+| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | `pub_test_replace_me` |
+| `VITE_GATEWAY_MOCK` | Use deterministic local tokenization | `true` |
+| `VITE_POLL_INTERVAL_MS` | SPA polling interval | `1500` |
+| `VITE_POLL_MAX_ATTEMPTS` | SPA polling attempts | `8` |
 
 Never commit `.env`. Only `.env.example` is versioned.
 
