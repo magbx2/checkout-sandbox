@@ -119,6 +119,9 @@ describe('gateway tokenization', () => {
       tokenizeCard({ ...card, number: '4000 0000 0000 0002' }, 1),
     ).resolves.toMatchObject({ cardToken: 'tok_test_declined_0002' });
     await expect(
+      tokenizeCard({ ...card, number: '4111 1111 1111 1111' }, 1),
+    ).resolves.toMatchObject({ cardToken: 'tok_test_declined_0002' });
+    await expect(
       tokenizeCard({ ...card, number: '4000 0000 0000 0001' }, 1),
     ).resolves.toMatchObject({ cardToken: 'tok_test_error_0001' });
     await expect(

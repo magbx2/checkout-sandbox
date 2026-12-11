@@ -201,8 +201,9 @@ transaction through `GET /api/v1/transactions/:id`.
 Card tokenization runs directly from the browser. By default the SPA uses a local mock
 mode so `docker compose up` works without gateway credentials; set
 `VITE_GATEWAY_MOCK=false` with real public credentials to call the gateway tokenization
-endpoint. Mock card numbers ending in `0002` decline, those ending in `0001` return an
-error, and any other valid Luhn number is approved.
+endpoint. Mock card `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined,
+matching the documented sandbox cards. Numbers ending in `0002` decline, those
+ending in `0001` return an error, and any other valid Luhn number is approved.
 
 Frontend verification:
 
@@ -216,13 +217,13 @@ npm --prefix frontend run build
 ## Test coverage
 
 Backend suite: **95 tests** across unit, controller, architecture and PostgreSQL
-integration tests. Frontend suite: **56 tests** covering validations, slices, thunks,
+integration tests. Frontend suite: **57 tests** covering validations, slices, thunks,
 storage persistence, route guards, accessibility and all 5 screens.
 
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
 | backend | 96.33% | 84.90% | 93.98% | 96.38% |
-| frontend | 97.00% | 87.16% | 95.91% | 97.71% |
+| frontend | 96.95% | 87.09% | 96.02% | 97.61% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:

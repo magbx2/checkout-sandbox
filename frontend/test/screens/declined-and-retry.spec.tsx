@@ -24,7 +24,7 @@ describe('declined payment recovery', () => {
     await user.click(
       (await screen.findAllByRole('button', { name: 'Pagar con tarjeta de crédito' }))[0] as HTMLElement,
     );
-    await user.type(screen.getByLabelText('Número de tarjeta'), '4000000000000002');
+    await user.type(screen.getByLabelText('Número de tarjeta'), '4111111111111111');
     await user.type(screen.getByLabelText('Titular de la tarjeta'), 'Juan Pérez');
     await user.type(screen.getByLabelText('Vencimiento (MM/AA)'), '12/30');
     await user.type(screen.getByLabelText('CVC'), '123');

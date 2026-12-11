@@ -19,7 +19,7 @@ interface TokenizationResponse {
 }
 
 const mockToken = (digits: string): string => {
-  if (digits.endsWith('0002')) return 'tok_test_declined_0002';
+  if (digits === '4111111111111111' || digits.endsWith('0002')) return 'tok_test_declined_0002';
   if (digits.endsWith('0001') && digits.startsWith('40')) return 'tok_test_error_0001';
   return 'tok_test_approved_4242';
 };
