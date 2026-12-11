@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+npm --prefix backend run lint && npm --prefix backend run typecheck

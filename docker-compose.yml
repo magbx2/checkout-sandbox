@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: checkout
+      POSTGRES_PASSWORD: checkout
+      POSTGRES_DB: checkout
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U checkout -d checkout']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgres://checkout:checkout@postgres:5432/checkout
+      BASE_FEE_IN_CENTS: 300000
+      DELIVERY_FEE_IN_CENTS: 800000
+      GATEWAY_BASE_URL: https://sandbox.payments.example/v1
+      GATEWAY_PUBLIC_KEY: pub_test_replace_me
+      GATEWAY_PRIVATE_KEY: prv_test_replace_me
+      GATEWAY_INTEGRITY_SECRET: replace_me
+      GATEWAY_EVENTS_SECRET: replace_me
+      PAYMENT_GATEWAY_DRIVER: fake
+      FRONTEND_ORIGIN: http://localhost:5173
+    command: sh -c "npm run migration:run && node dist/main.js"
+    ports:
+      - '3000:3000'
+
+volumes:
+  postgres-data:
