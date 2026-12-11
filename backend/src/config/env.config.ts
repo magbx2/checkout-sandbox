@@ -43,7 +43,7 @@ const driverEnv = (name: string, fallback: PaymentGatewayDriver): PaymentGateway
   throw new Error(`${name} must be "fake" or "http"`);
 };
 
-export const loadConfig = (): AppConfig => ({
+const readConfig = (): AppConfig => ({
   port: integerEnv('PORT', 3000),
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://checkout:checkout@localhost:5432/checkout',
   baseFeeInCents: integerEnv('BASE_FEE_IN_CENTS', 300000),
@@ -60,3 +60,22 @@ export const loadConfig = (): AppConfig => ({
   databaseMigrate: booleanEnv('DATABASE_MIGRATE', false),
   databaseLogging: booleanEnv('DATABASE_LOGGING', false),
 });
+
+export const loadConfig = (): AppConfig => {
+  const config = readConfig();
+  if (config.paymentGatewayDriver === 'http') {
+    const required: Array<[string, string]> = [
+      ['GATEWAY_PUBLIC_KEY', config.gatewayPublicKey],
+      ['GATEWAY_PRIVATE_KEY', config.gatewayPrivateKey],
+      ['GATEWAY_INTEGRITY_SECRET', config.gatewayIntegritySecret],
+      ['GATEWAY_EVENTS_SECRET', config.gatewayEventsSecret],
+    ];
+    const missing = required.filter(([, value]) => !value).map(([name]) => name);
+    if (missing.length > 0) {
+      throw new Error(
+        `Missing required environment variables for PAYMENT_GATEWAY_DRIVER=http: ${missing.join(', ')}`,
+      );
+    }
+  }
+  return config;
+};

@@ -122,6 +122,11 @@ describe('HttpPaymentGatewayAdapter', () => {
       'https://gateway.test/v1/transactions',
       expect.objectContaining({ method: 'POST' }),
     );
+    const init = fetcher.mock.calls[0]?.[1] as { body?: string } | undefined;
+    expect(JSON.parse(init?.body ?? '{}')).toMatchObject({
+      signature: { integrity: 'sig' },
+      payment_method: { type: 'CARD', token: 'tok', installments: 1 },
+    });
   });
 
   it('throws on failed charges and unknown statuses', async () => {

@@ -36,6 +36,10 @@ export const tokenizeCard = async (
     return { cardToken: mockToken(digits), cardBrand: brand, cardLast4: last4, installments };
   }
 
+  if (!env.gatewayPublicKey) {
+    throw new Error('Configura VITE_GATEWAY_PUBLIC_KEY para tokenizar contra la pasarela.');
+  }
+
   const [month, year] = card.expiry.split('/');
   const response = await fetch(`${env.gatewayPublicUrl}/tokens/cards`, {
     method: 'POST',
