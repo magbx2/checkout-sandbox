@@ -159,15 +159,60 @@ deterministic:
 For the real payment gateway sandbox use its documented test cards and set
 `PAYMENT_GATEWAY_DRIVER=http`.
 
+
+## Frontend (5-screen mobile-first SPA)
+
+```mermaid
+flowchart LR
+  S1[1. Producto] -->|"Pagar con tarjeta de crédito"| S2[2. Tarjeta y entrega]
+  S2 -->|tokeniza y guarda solo brand + last4| S3[3. Resumen del pago]
+  S3 -->|"Pagar" + Idempotency-Key| S4[4. Estado final]
+  S4 -->|"Volver a la tienda"| S5[5. Catálogo con stock del servidor]
+  S4 -->|"Reintentar pago"| S2
+```
+
+| Screen | Route | Highlights |
+|--------|-------|------------|
+| Product | `/` | Skeletons, empty/error states, quantity bound to stock, `"Agotado"` disabled at `stock = 0` |
+| Card & delivery | `/checkout/details` | Accessible dialog, focus trap, `Escape`, live brand logo, 4-digit grouping, Luhn/expiry/CVC and Colombian phone validation with `aria-live` |
+| Summary | `/checkout/summary` | Material backdrop, itemized COP totals, masked card, terms link and `"Pagar"` loading state |
+| Final status | `/checkout/status` | Distinct `APPROVED` / `DECLINED` / `ERROR` / `PENDING` / `VOIDED` views, reference, total, `"Reintentar pago"` and `"Volver a la tienda"` |
+| Updated catalog | `/` | Re-fetches `GET /api/v1/products` so stock always comes from the server |
+
+State is organized in four Redux Toolkit slices (`products`, `checkout`, `payment`, `ui`).
+`redux-persist` stores only safe checkout progress: selected product and quantity,
+customer and delivery fields, fee configuration, card brand/last 4, idempotency key,
+transaction reference/status and amounts. PAN, CVC, cardholder data and the gateway
+token never enter Redux or `localStorage`; the token lives only in the in-memory
+`volatileCardSession` closure. Reloading before payment returns the shopper to the
+details modal, while reloading after transaction creation reconciles the `PENDING`
+transaction through `GET /api/v1/transactions/:id`.
+
+Card tokenization runs directly from the browser. By default the SPA uses a local mock
+mode so `docker compose up` works without gateway credentials; set
+`VITE_GATEWAY_MOCK=false` with real public credentials to call the gateway tokenization
+endpoint. Mock card numbers ending in `0002` decline, those ending in `0001` return an
+error, and any other valid Luhn number is approved.
+
+Frontend verification:
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend run typecheck
+npm --prefix frontend run test:cov
+npm --prefix frontend run build
+```
+
 ## Test coverage
 
 Backend suite: **95 tests** across unit, controller, architecture and PostgreSQL
-integration tests.
+integration tests. Frontend suite: **56 tests** covering validations, slices, thunks,
+storage persistence, route guards, accessibility and all 5 screens.
 
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
 | backend | 96.33% | 84.90% | 93.98% | 96.38% |
-| frontend | see frontend section | — | — | — |
+| frontend | 96.99% | 87.16% | 95.89% | 97.71% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:
