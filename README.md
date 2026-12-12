@@ -53,13 +53,14 @@ erDiagram
 ```text
 backend/    NestJS 10 REST API (products, customers, transactions, deliveries, payments, webhooks)
 frontend/   React 18 + Vite + Redux Toolkit SPA
-infra/      Terraform for S3 + CloudFront, ECR + App Runner, RDS PostgreSQL and SSM
-docs/       Exported Postman collection
+infra/      Optional Terraform for S3 + CloudFront, ECR + App Runner, RDS PostgreSQL and SSM
+docs/       Exported Postman collection and deployment guides
+render.yaml  Render Blueprint (static site + API web service + Postgres)
 ```
 
 ## Quickstart
 
-Prerequisites: Node.js 20+, npm 10+, Docker and Docker Compose v2.
+Prerequisites: Node.js 22+, npm 10+, Docker and Docker Compose v2.
 
 ```bash
 cp .env.example .env
@@ -87,6 +88,30 @@ npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend run test:cov
 npm --prefix frontend run build
+```
+
+## Deploying to Render
+
+The repository includes a [Render Blueprint](./render.yaml) that provisions a Vite
+static site, a NestJS web service and a Render Postgres database in one sync. The
+Blueprint wires the service URLs with `RENDER_EXTERNAL_URL`, injects `DATABASE_URL`,
+runs migrations and the idempotent product seed on backend bootstrap, and enables the
+SPA fallback rewrite.
+
+1. Push the `development` branch to GitHub.
+2. In the Render Dashboard, choose **New → Blueprint** and select the repository.
+3. Keep the `development` branch and click **Apply**.
+4. Wait for the backend and frontend builds, then open the static site URL.
+
+The default configuration uses the deterministic `fake` payment gateway and mock card
+tokenization, so no secrets are needed to preview the checkout flow. The Blueprint
+defaults to Render's free plans; see the guide for the 30-day Postgres expiry and cold
+starts. See [`docs/deploy-render.md`](./docs/deploy-render.md) for URL wiring, real
+gateway credentials, custom domains, free-plan caveats and troubleshooting.
+
+```bash
+# Validate the Blueprint (requires the Render CLI)
+render blueprints validate
 ```
 
 ## Environment variables
@@ -269,15 +294,23 @@ TEST_DATABASE_URL=postgres://checkout:checkout@localhost:5433/checkout_test \
 
 ## Infrastructure and delivery
 
-`infra/` provisions a private S3 bucket behind CloudFront with OAC and security headers,
-an ECR repository plus App Runner service over HTTPS, a free-tier eligible RDS PostgreSQL
-instance, and SSM parameters for `DATABASE_URL` and gateway secrets. GitHub Actions runs
-lint, typecheck, coverage, `npm audit`, the Docker build, and deploys from `main`.
+`render.yaml` is the primary deployment definition: a Render Static Site for the SPA, a
+Render Web Service for the API and a Render Postgres database, all wired with Blueprint
+references. Render deploys pushes to `development` after the GitHub Actions checks
+pass. If you later move the deployment to `main`, update `branch` in `render.yaml` and
+the workflow triggers.
+
+`infra/` remains as an optional AWS alternative. It provisions a private S3 bucket
+behind CloudFront with OAC and security headers, an ECR repository plus App Runner
+service over HTTPS, a free-tier eligible RDS PostgreSQL instance, and SSM parameters for
+`DATABASE_URL` and gateway secrets. GitHub Actions runs lint, typecheck, coverage,
+`npm audit` and the Docker build; it does not deploy the AWS stack automatically.
 
 ## Trade-offs
 
-- **App Runner over ECS Fargate** keeps the deployment minimal and HTTPS-managed, at the
-  cost of less control over networking than a full ECS service.
+- **Render Blueprint as the managed deployment path** keeps the frontend on a CDN and
+  the API on a managed Node runtime; the optional App Runner stack trades that
+  simplicity for AWS-specific networking control.
 - **Fake gateway adapter as the default** makes local and CI runs deterministic; the real
   payment real gateway adapter is enabled explicitly.
 - **Server-side polling** is bounded to stay inside an HTTP request lifecycle; slower

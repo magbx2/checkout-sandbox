@@ -1,0 +1,124 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+#
+# Render Blueprint for the Checkout Sandbox monorepo.
+#
+#   frontend  -> Render Static Site (Vite build served from the CDN)
+#   backend   -> Render Web Service (NestJS, native Node runtime)
+#   database  -> Render Postgres
+#
+# Service URLs are wired with fromService + RENDER_EXTERNAL_URL, so no
+# *.onrender.com URL is hardcoded here. Render resolves the references on
+# Blueprint sync and may redeploy the backend once the frontend URL exists.
+#
+# For a detailed walkthrough see docs/deploy-render.md.
+
+services:
+  - type: web
+    name: checkout-sandbox-frontend
+    runtime: static
+    branch: development
+    rootDir: frontend
+    buildCommand: npm ci --include=dev && VITE_API_BASE_URL="$BACKEND_URL/api/v1" npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - frontend/**
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.5
+      # Public URL of the backend service. Render injects it from the backend
+      # service and the build command appends /api/v1 before Vite bakes it in.
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: checkout-sandbox-backend
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_GATEWAY_PUBLIC_URL
+        value: https://sandbox.payments.example/v1
+      - key: VITE_GATEWAY_MOCK
+        value: "true"
+      - key: VITE_POLL_INTERVAL_MS
+        value: "1500"
+      - key: VITE_POLL_MAX_ATTEMPTS
+        value: "8"
+      # Real gateway tokenization: set VITE_GATEWAY_MOCK and
+      # VITE_GATEWAY_PUBLIC_URL here, add VITE_GATEWAY_PUBLIC_KEY in the Render
+      # Dashboard, then redeploy this service.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+
+  - type: web
+    name: checkout-sandbox-backend
+    runtime: node
+    branch: development
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
+    startCommand: node dist/main.js
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.5
+      - key: DATABASE_URL
+        fromDatabase:
+          name: checkout-sandbox-db
+          property: connectionString
+      # Migrations and the idempotent product seed run on application bootstrap.
+      - key: DATABASE_MIGRATE
+        value: "true"
+      - key: DATABASE_LOGGING
+        value: "false"
+      # CORS allowlist and origin used for seeded product image URLs.
+      - key: FRONTEND_ORIGIN
+        fromService:
+          type: web
+          name: checkout-sandbox-frontend
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: PAYMENT_GATEWAY_DRIVER
+        value: fake
+      - key: GATEWAY_BASE_URL
+        value: https://sandbox.payments.example/v1
+      - key: GATEWAY_POLL_MAX_ATTEMPTS
+        value: "4"
+      - key: GATEWAY_POLL_INTERVAL_MS
+        value: "750"
+      - key: BASE_FEE_IN_CENTS
+        value: "300000"
+      - key: DELIVERY_FEE_IN_CENTS
+        value: "800000"
+      # Real gateway mode: set PAYMENT_GATEWAY_DRIVER=http and GATEWAY_BASE_URL
+      # here, then add these secrets in the Render Dashboard (never commit them):
+      #   GATEWAY_PUBLIC_KEY, GATEWAY_PRIVATE_KEY,
+      #   GATEWAY_INTEGRITY_SECRET, GATEWAY_EVENTS_SECRET
+
+databases:
+  - name: checkout-sandbox-db
+    databaseName: checkout
+    user: checkout
+    plan: free
+    postgresMajorVersion: "16"
+    # Internal Render network only. Add your IP if you need to connect from a
+    # local psql/TypeORM session.
+    ipAllowList: []
