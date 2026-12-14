@@ -35,6 +35,7 @@ describe('card validation', () => {
     expect(luhnCheck('4242424242424241')).toBe(false);
     expect(luhnCheck('4')).toBe(false);
     expect(isValidCardNumber('4242424242424242')).toBe(true);
+    expect(isValidCardNumber('4111111111111111')).toBe(true);
     expect(isValidCardNumber('5555555555554444')).toBe(true);
     expect(isValidCardNumber('424242424242')).toBe(false);
     expect(isValidCardNumber('1234567890123456')).toBe(false);
@@ -86,6 +87,12 @@ describe('card validation', () => {
     expect(
       validateCardForm(
         { number: '4242 4242 4242 4242', holder: 'Juan Pérez', expiry: '12/30', cvc: '123' },
+        now,
+      ),
+    ).toEqual({});
+    expect(
+      validateCardForm(
+        { number: '4111 1111 1111 1111', holder: 'Juan Pérez', expiry: '12/30', cvc: '123' },
         now,
       ),
     ).toEqual({});

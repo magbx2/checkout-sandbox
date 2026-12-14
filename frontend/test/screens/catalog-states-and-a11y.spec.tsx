@@ -79,6 +79,25 @@ describe('catalog states and accessibility', () => {
     expect(screen.getByLabelText('Número de tarjeta')).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('clears field errors in real time when the card becomes valid', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(
+      (await screen.findAllByRole('button', { name: 'Pagar con tarjeta de crédito' }))[0] as HTMLElement,
+    );
+    await screen.findByRole('dialog', { name: 'Tarjeta y entrega' });
+    await user.click(screen.getByRole('button', { name: 'Continuar al resumen' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Ingresa el número de la tarjeta.');
+
+    await user.type(screen.getByLabelText('Número de tarjeta'), '4242424242424242');
+    expect(screen.getByRole('status')).not.toHaveTextContent('Ingresa el número de la tarjeta.');
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveValue('4242 4242 4242 4242');
+
+    await user.clear(screen.getByLabelText('Número de tarjeta'));
+    expect(screen.getByRole('status')).toHaveTextContent('Ingresa el número de la tarjeta.');
+  });
+
   it('shows a tokenization error when the gateway rejects the card', async () => {
     const user = userEvent.setup();
     const originalMock = env.gatewayMock;

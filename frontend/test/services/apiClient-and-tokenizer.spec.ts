@@ -106,9 +106,11 @@ describe('gateway tokenization', () => {
     cvc: '123',
   };
   const originalMock = env.gatewayMock;
+  const originalKey = env.gatewayPublicKey;
 
   afterEach(() => {
     env.gatewayMock = originalMock;
+    env.gatewayPublicKey = originalKey;
   });
 
   it('maps local mock test cards to deterministic tokens', async () => {
@@ -117,6 +119,9 @@ describe('gateway tokenization', () => {
     });
     await expect(
       tokenizeCard({ ...card, number: '4000 0000 0000 0002' }, 1),
+    ).resolves.toMatchObject({ cardToken: 'tok_test_declined_0002' });
+    await expect(
+      tokenizeCard({ ...card, number: '4111 1111 1111 1111' }, 1),
     ).resolves.toMatchObject({ cardToken: 'tok_test_declined_0002' });
     await expect(
       tokenizeCard({ ...card, number: '4000 0000 0000 0001' }, 1),
@@ -142,6 +147,12 @@ describe('gateway tokenization', () => {
       cardLast4: '4444',
       installments: 2,
     });
+  });
+
+  it('requires a public key when mock mode is disabled', async () => {
+    env.gatewayMock = false;
+    env.gatewayPublicKey = '';
+    await expect(tokenizeCard(card, 1)).rejects.toThrow('VITE_GATEWAY_PUBLIC_KEY');
   });
 
   it('rejects failed real gateway tokenization', async () => {

@@ -53,13 +53,14 @@ erDiagram
 ```text
 backend/    NestJS 10 REST API (products, customers, transactions, deliveries, payments, webhooks)
 frontend/   React 18 + Vite + Redux Toolkit SPA
-infra/      Terraform for S3 + CloudFront, ECR + App Runner, RDS PostgreSQL and SSM
-docs/       Exported Postman collection
+infra/      Optional Terraform for S3 + CloudFront, ECR + App Runner, RDS PostgreSQL and SSM
+docs/       Exported Postman collection and deployment guides
+render.yaml  Render Blueprint (static site + API web service + Postgres)
 ```
 
 ## Quickstart
 
-Prerequisites: Node.js 20+, npm 10+, Docker and Docker Compose v2.
+Prerequisites: Node.js 22+, npm 10+, Docker and Docker Compose v2.
 
 ```bash
 cp .env.example .env
@@ -71,7 +72,7 @@ docker compose up --build
 - SPA: `http://localhost:5173`
 - Postman: `docs/postman/checkout-sandbox.postman_collection.json`
 
-The compose stack starts PostgreSQL, applies migrations, seeds six demo products
+`docker compose` reads the root `.env` automatically. The Compose stack starts PostgreSQL, applies migrations, seeds six demo products
 (including one low-stock item with `stock = 1` and one out-of-stock item), and runs the
 API with the deterministic fake gateway adapter. Set `PAYMENT_GATEWAY_DRIVER=http` to
 use the payment gateway sandbox.
@@ -89,26 +90,60 @@ npm --prefix frontend run test:cov
 npm --prefix frontend run build
 ```
 
+## Deploying to Render
+
+The repository includes a [Render Blueprint](./render.yaml) that provisions a Vite
+static site, a NestJS web service and a Render Postgres database in one sync. The
+Blueprint wires the service URLs with `RENDER_EXTERNAL_URL`, injects `DATABASE_URL`,
+runs migrations and the idempotent product seed on backend bootstrap, and enables the
+SPA fallback rewrite.
+
+1. Push the `development` branch to GitHub.
+2. In the Render Dashboard, choose **New → Blueprint** and select the repository.
+3. Keep the `development` branch and click **Apply**.
+4. Wait for the backend and frontend builds, then open the static site URL.
+
+The default configuration uses the deterministic `fake` payment gateway and mock card
+tokenization, so no secrets are needed to preview the checkout flow. The Blueprint
+defaults to Render's free plans; see the guide for the 30-day Postgres expiry and cold
+starts. See [`docs/deploy-render.md`](./docs/deploy-render.md) for URL wiring, real
+gateway credentials, custom domains, free-plan caveats and troubleshooting.
+
+```bash
+# Validate the Blueprint (requires the Render CLI)
+render blueprints validate
+```
+
 ## Environment variables
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `postgres://checkout:checkout@localhost:5432/checkout` |
-| `PORT` | API port | `3000` |
+| `DATABASE_URL` | PostgreSQL connection string (host `postgres` inside Compose) | `postgres://checkout:checkout@postgres:5432/checkout` |
+| `POSTGRES_USER` | PostgreSQL user created by the Compose database | `checkout` |
+| `POSTGRES_PASSWORD` | PostgreSQL password created by the Compose database | `checkout` |
+| `POSTGRES_DB` | PostgreSQL database name | `checkout` |
+| `POSTGRES_PORT` | Host port forwarded to PostgreSQL | `5432` |
+| `PORT` | API port inside and outside the container | `3000` |
+| `FRONTEND_PORT` | Host port for the SPA container | `5173` |
+| `FRONTEND_ORIGIN` | CORS allowlist and seeded image origin | `http://localhost:5173` |
+| `DATABASE_MIGRATE` | Run idempotent migrations on backend bootstrap | `true` |
+| `DATABASE_LOGGING` | Enable TypeORM query logging | `false` |
 | `BASE_FEE_IN_CENTS` | Fixed base fee in COP centavos | `300000` |
 | `DELIVERY_FEE_IN_CENTS` | Fixed delivery fee in COP centavos | `800000` |
 | `GATEWAY_BASE_URL` | Payment gateway base URL | `https://sandbox.payments.example/v1` |
-| `GATEWAY_PUBLIC_KEY` | Gateway public key (also used by card tokenization) | empty |
-| `GATEWAY_PRIVATE_KEY` | Gateway private key | empty |
-| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | empty |
-| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | empty |
-| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for payment gateway | `fake` |
+| `GATEWAY_PUBLIC_KEY` | Gateway public key | `pub_test_replace_me` |
+| `GATEWAY_PRIVATE_KEY` | Gateway private key | `prv_test_replace_me` |
+| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | `replace_me` |
+| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | `replace_me` |
+| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for the real gateway | `fake` |
 | `GATEWAY_POLL_MAX_ATTEMPTS` | Bounded payment polling attempts | `4` |
 | `GATEWAY_POLL_INTERVAL_MS` | Base polling backoff | `750` |
-| `FRONTEND_ORIGIN` | CORS allowlist and seeded image origin | `http://localhost:5173` |
-| `VITE_API_BASE_URL` | SPA API base URL | `http://localhost:3000/api/v1` |
+| `VITE_API_BASE_URL` | SPA API base URL baked at build time | `http://localhost:3000/api/v1` |
 | `VITE_GATEWAY_PUBLIC_URL` | Gateway URL used for card tokenization | `https://sandbox.payments.example/v1` |
-| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | empty |
+| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | `pub_test_replace_me` |
+| `VITE_GATEWAY_MOCK` | Use deterministic local tokenization | `true` |
+| `VITE_POLL_INTERVAL_MS` | SPA polling interval | `1500` |
+| `VITE_POLL_MAX_ATTEMPTS` | SPA polling attempts | `8` |
 
 Never commit `.env`. Only `.env.example` is versioned.
 
@@ -188,11 +223,43 @@ token never enter Redux or `localStorage`; the token lives only in the in-memory
 details modal, while reloading after transaction creation reconciles the `PENDING`
 transaction through `GET /api/v1/transactions/:id`.
 
+### Real gateway mode
+
+By default Compose uses deterministic local adapters: `PAYMENT_GATEWAY_DRIVER=fake` and
+`VITE_GATEWAY_MOCK=true`. To exercise the provider sandbox end to end, set these values in
+the root `.env` and rebuild:
+
+```dotenv
+PAYMENT_GATEWAY_DRIVER=http
+GATEWAY_BASE_URL=<provider sandbox base URL>
+GATEWAY_PUBLIC_KEY=<public key>
+GATEWAY_PRIVATE_KEY=<private key>
+GATEWAY_INTEGRITY_SECRET=<integrity secret>
+GATEWAY_EVENTS_SECRET=<webhook secret>
+
+VITE_GATEWAY_MOCK=false
+VITE_GATEWAY_PUBLIC_URL=<provider sandbox base URL>
+VITE_GATEWAY_PUBLIC_KEY=<public key>
+```
+
+```bash
+docker compose up --build
+```
+
+The backend refuses to start in `http` mode when any required gateway credential is
+missing. Card validation in the SPA is generic (VISA/MasterCard prefix, length and Luhn
+checksum); there is no card-number allowlist. Any valid VISA or MasterCard test card issued
+by the provider is accepted, tokenized directly by the provider from the browser, and the
+provider decides whether the charge is approved or declined. The API only ever receives the
+resulting token. Hardcoded numbers exist exclusively in the local mock adapter used for
+demos and tests, never in the real gateway path.
+
 Card tokenization runs directly from the browser. By default the SPA uses a local mock
 mode so `docker compose up` works without gateway credentials; set
 `VITE_GATEWAY_MOCK=false` with real public credentials to call the gateway tokenization
-endpoint. Mock card numbers ending in `0002` decline, those ending in `0001` return an
-error, and any other valid Luhn number is approved.
+endpoint. Mock card `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined,
+matching the documented sandbox cards. Numbers ending in `0002` decline, those
+ending in `0001` return an error, and any other valid Luhn number is approved.
 
 Frontend verification:
 
@@ -205,14 +272,14 @@ npm --prefix frontend run build
 
 ## Test coverage
 
-Backend suite: **95 tests** across unit, controller, architecture and PostgreSQL
-integration tests. Frontend suite: **56 tests** covering validations, slices, thunks,
+Backend suite: **96 tests** across unit, controller, architecture and PostgreSQL
+integration tests. Frontend suite: **58 tests** covering validations, slices, thunks,
 storage persistence, route guards, accessibility and all 5 screens.
 
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
-| backend | 96.33% | 84.90% | 93.98% | 96.38% |
-| frontend | 97.00% | 87.16% | 95.91% | 97.71% |
+| backend | 96.38% | 85.04% | 94.11% | 96.44% |
+| frontend | 96.96% | 87.13% | 96.02% | 97.62% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:
@@ -227,15 +294,23 @@ TEST_DATABASE_URL=postgres://checkout:checkout@localhost:5433/checkout_test \
 
 ## Infrastructure and delivery
 
-`infra/` provisions a private S3 bucket behind CloudFront with OAC and security headers,
-an ECR repository plus App Runner service over HTTPS, a free-tier eligible RDS PostgreSQL
-instance, and SSM parameters for `DATABASE_URL` and gateway secrets. GitHub Actions runs
-lint, typecheck, coverage, `npm audit`, the Docker build, and deploys from `main`.
+`render.yaml` is the primary deployment definition: a Render Static Site for the SPA, a
+Render Web Service for the API and a Render Postgres database, all wired with Blueprint
+references. Render deploys pushes to `development` after the GitHub Actions checks
+pass. If you later move the deployment to `main`, update `branch` in `render.yaml` and
+the workflow triggers.
+
+`infra/` remains as an optional AWS alternative. It provisions a private S3 bucket
+behind CloudFront with OAC and security headers, an ECR repository plus App Runner
+service over HTTPS, a free-tier eligible RDS PostgreSQL instance, and SSM parameters for
+`DATABASE_URL` and gateway secrets. GitHub Actions runs lint, typecheck, coverage,
+`npm audit` and the Docker build; it does not deploy the AWS stack automatically.
 
 ## Trade-offs
 
-- **App Runner over ECS Fargate** keeps the deployment minimal and HTTPS-managed, at the
-  cost of less control over networking than a full ECS service.
+- **Render Blueprint as the managed deployment path** keeps the frontend on a CDN and
+  the API on a managed Node runtime; the optional App Runner stack trades that
+  simplicity for AWS-specific networking control.
 - **Fake gateway adapter as the default** makes local and CI runs deterministic; the real
   payment real gateway adapter is enabled explicitly.
 - **Server-side polling** is bounded to stay inside an HTTP request lifecycle; slower

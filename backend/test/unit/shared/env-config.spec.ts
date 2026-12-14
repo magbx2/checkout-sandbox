@@ -23,12 +23,25 @@ describe('loadConfig', () => {
     process.env.DATABASE_MIGRATE = 'true';
     process.env.DATABASE_LOGGING = 'false';
     process.env.PAYMENT_GATEWAY_DRIVER = 'http';
+    process.env.GATEWAY_PUBLIC_KEY = 'pub';
+    process.env.GATEWAY_PRIVATE_KEY = 'prv';
+    process.env.GATEWAY_INTEGRITY_SECRET = 'integrity';
+    process.env.GATEWAY_EVENTS_SECRET = 'events';
     const config = loadConfig();
     expect(config.port).toBe(4000);
     expect(config.baseFeeInCents).toBe(100);
     expect(config.databaseMigrate).toBe(true);
     expect(config.databaseLogging).toBe(false);
     expect(config.paymentGatewayDriver).toBe('http');
+  });
+
+  it('requires gateway credentials in http mode', () => {
+    process.env.PAYMENT_GATEWAY_DRIVER = 'http';
+    process.env.GATEWAY_PUBLIC_KEY = 'pub';
+    delete process.env.GATEWAY_PRIVATE_KEY;
+    delete process.env.GATEWAY_INTEGRITY_SECRET;
+    delete process.env.GATEWAY_EVENTS_SECRET;
+    expect(() => loadConfig()).toThrow('GATEWAY_PRIVATE_KEY');
   });
 
   it('rejects invalid values', () => {

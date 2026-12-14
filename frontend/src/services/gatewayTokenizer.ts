@@ -19,7 +19,7 @@ interface TokenizationResponse {
 }
 
 const mockToken = (digits: string): string => {
-  if (digits.endsWith('0002')) return 'tok_test_declined_0002';
+  if (digits === '4111111111111111' || digits.endsWith('0002')) return 'tok_test_declined_0002';
   if (digits.endsWith('0001') && digits.startsWith('40')) return 'tok_test_error_0001';
   return 'tok_test_approved_4242';
 };
@@ -34,6 +34,10 @@ export const tokenizeCard = async (
 
   if (env.gatewayMock) {
     return { cardToken: mockToken(digits), cardBrand: brand, cardLast4: last4, installments };
+  }
+
+  if (!env.gatewayPublicKey) {
+    throw new Error('Configura VITE_GATEWAY_PUBLIC_KEY para tokenizar contra la pasarela.');
   }
 
   const [month, year] = card.expiry.split('/');

@@ -80,7 +80,7 @@ export class HttpPaymentGatewayAdapter implements PaymentGatewayPort {
         customer_email: request.customerEmail,
         reference: request.reference,
         acceptance_token: request.acceptanceToken,
-        signature: request.integritySignature,
+        signature: { integrity: request.integritySignature },
         payment_method: {
           type: 'CARD',
           token: request.cardToken,

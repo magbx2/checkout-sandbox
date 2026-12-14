@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
@@ -44,30 +44,60 @@ export const CardAndDeliveryModal = (): JSX.Element => {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
-  const [cardErrors, setCardErrors] = useState<CardFormErrors>({});
-  const [customerErrors, setCustomerErrors] = useState<FieldErrors<CustomerFormData>>({});
-  const [deliveryErrors, setDeliveryErrors] = useState<FieldErrors<DeliveryFormData>>({});
+  const cardNumberRef = useRef<HTMLInputElement>(null);
+  const pendingCaret = useRef<number | null>(null);
 
   const close = (): void => {
     navigate('/');
   };
   const dialogRef = useFocusTrap(true, close);
   const brand = detectCardBrand(card.number);
+  const cardErrors: CardFormErrors = submitted ? validateCardForm(card) : {};
+  const customerErrors: FieldErrors<CustomerFormData> = submitted ? validateCustomer(customer) : {};
+  const deliveryErrors: FieldErrors<DeliveryFormData> = submitted ? validateDelivery(delivery) : {};
   const messages = mergeMessages(cardErrors, customerErrors, deliveryErrors);
 
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null) return;
+    cardNumberRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    pendingCaret.current = null;
+  }, [card.number]);
+
+  const countDigits = (value: string): number => value.replace(/\D/g, '').length;
+
+  const caretForDigits = (formatted: string, digitCount: number): number => {
+    if (digitCount <= 0) return 0;
+    let seen = 0;
+    for (let index = 0; index < formatted.length; index += 1) {
+      if (/\d/.test(formatted[index] ?? '')) {
+        seen += 1;
+        if (seen === digitCount) return index + 1;
+      }
+    }
+    return formatted.length;
+  };
+
+  const changeCardNumber = (event: ChangeEvent<HTMLInputElement>): void => {
+    const input = event.target;
+    const caret = input.selectionStart ?? input.value.length;
+    const digitsBeforeCaret = countDigits(input.value.slice(0, caret));
+    const formatted = formatCardNumber(input.value);
+    pendingCaret.current = caretForDigits(formatted, digitsBeforeCaret);
+    setCard((current) => ({ ...current, number: formatted }));
+  };
+
   const validate = (): boolean => {
-    const nextCardErrors = validateCardForm(card);
-    const nextCustomerErrors = validateCustomer(customer);
-    const nextDeliveryErrors = validateDelivery(delivery);
-    setCardErrors(nextCardErrors);
-    setCustomerErrors(nextCustomerErrors);
-    setDeliveryErrors(nextDeliveryErrors);
-    return mergeMessages(nextCardErrors, nextCustomerErrors, nextDeliveryErrors).length === 0;
+    const nextMessages = mergeMessages(
+      validateCardForm(card),
+      validateCustomer(customer),
+      validateDelivery(delivery),
+    );
+    setSubmitted(true);
+    return nextMessages.length === 0;
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    setSubmitted(true);
     setGeneralError(null);
     if (!validate()) return;
 
@@ -89,7 +119,7 @@ export const CardAndDeliveryModal = (): JSX.Element => {
   };
 
   const fieldError = (errors: Record<string, string | undefined>, key: string): string | undefined =>
-    submitted ? errors[key] : undefined;
+    errors[key];
 
   return (
     <div className={styles.overlay}>
@@ -112,15 +142,14 @@ export const CardAndDeliveryModal = (): JSX.Element => {
             <div className={styles.brandRow}>
               <input
                 id="card-number"
+                ref={cardNumberRef}
                 className={styles.input}
                 inputMode="numeric"
                 autoComplete="cc-number"
                 value={card.number}
                 aria-invalid={Boolean(fieldError(cardErrors, 'number'))}
                 aria-describedby={fieldError(cardErrors, 'number') ? 'card-number-error' : undefined}
-                onChange={(event) =>
-                  setCard({ ...card, number: formatCardNumber(event.target.value) })
-                }
+                onChange={changeCardNumber}
               />
               <CardBrandLogo brand={brand} />
             </div>
