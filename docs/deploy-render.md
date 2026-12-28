@@ -24,14 +24,23 @@ flowchart LR
 3. Pick the repository and the `development` branch, review the resources and click
    **Apply**. The branch must exist on the remote before the Blueprint sync; push it
    with `git push -u origin development` if needed.
-4. No secrets are required for the default demo mode. The Blueprint runs the
-   deterministic `fake` payment gateway adapter and mock card tokenization.
+4. The Blueprint deploys in real UAT sandbox mode (`PAYMENT_GATEWAY_DRIVER=http`).
+   Render prompts for the five backend values (`PAYMENT_GATEWAY_BASE_URL`,
+   `PAYMENT_GATEWAY_PUBLIC_KEY`, `PAYMENT_GATEWAY_PRIVATE_KEY`,
+   `PAYMENT_GATEWAY_INTEGRITY_SECRET`, `PAYMENT_GATEWAY_EVENTS_SECRET`) and the
+   frontend `VITE_GATEWAY_BASE_URL` and `VITE_GATEWAY_PUBLIC_KEY` because they are
+   declared with `sync: false`. For a deterministic demo without credentials, set
+   `PAYMENT_GATEWAY_DRIVER=fake` and leave the gateway values empty; the live
+   deployment is currently running in that demo mode until the values are added in
+   the dashboard.
 5. Wait for both builds to finish. Render may deploy the backend twice: the first
    deploy creates the service, then Render resolves the frontend URL into
    `FRONTEND_ORIGIN` and redeploys it. If the frontend was built before the backend
    URL existed, redeploy the frontend once (or run a Blueprint sync).
-6. Open the static site URL. API health is at `https://<backend-host>/api/v1/health`
-   and Swagger UI is at `https://<backend-host>/docs`.
+6. Open the static site URL. For the checked-in deployment:
+   - SPA: <https://checkout-sandbox-frontend.onrender.com>
+   - API health: <https://checkout-sandbox-backend.onrender.com/api/v1/health>
+   - Swagger UI: <https://checkout-sandbox-backend.onrender.com/docs>
 
 ### How the URLs are wired
 
@@ -58,12 +67,16 @@ All values below are declared in `render.yaml`; Render resolves the references b
 | `DATABASE_MIGRATE` | `true` (migrations run on bootstrap) |
 | `DATABASE_LOGGING` | `false` |
 | `FRONTEND_ORIGIN` | frontend `RENDER_EXTERNAL_URL` (CORS + seeded image URLs) |
-| `PAYMENT_GATEWAY_DRIVER` | `fake` |
-| `GATEWAY_BASE_URL` | `https://sandbox.payments.example/v1` (unused in fake mode) |
+| `PAYMENT_GATEWAY_DRIVER` | `http` (set `fake` for deterministic local payments) |
+| `PAYMENT_GATEWAY_BASE_URL` | `sync: false` (prompted on sync; provider API base URL) |
 | `BASE_FEE_IN_CENTS` | `300000` |
 | `DELIVERY_FEE_IN_CENTS` | `800000` |
 | `GATEWAY_POLL_MAX_ATTEMPTS` | `4` |
 | `GATEWAY_POLL_INTERVAL_MS` | `750` |
+| `PAYMENT_GATEWAY_PUBLIC_KEY` | `sync: false` (prompted on sync, required in `http` mode) |
+| `PAYMENT_GATEWAY_PRIVATE_KEY` | `sync: false` (prompted on sync, required in `http` mode) |
+| `PAYMENT_GATEWAY_INTEGRITY_SECRET` | `sync: false` (prompted on sync, required in `http` mode) |
+| `PAYMENT_GATEWAY_EVENTS_SECRET` | `sync: false` (prompted on sync, required in `http` mode) |
 
 The product seed is idempotent (`INSERT ... OR IGNORE`) and runs on every bootstrap, so
 new deploys do not duplicate catalog rows. It stores absolute image URLs built from
@@ -76,39 +89,46 @@ new deploys do not duplicate catalog rows. It stores absolute image URLs built f
 | `NODE_VERSION` | `22.23.5` |
 | `BACKEND_URL` | backend `RENDER_EXTERNAL_URL` |
 | `VITE_API_BASE_URL` | `$BACKEND_URL/api/v1` (set by `buildCommand`) |
-| `VITE_GATEWAY_PUBLIC_URL` | `https://sandbox.payments.example/v1` |
-| `VITE_GATEWAY_MOCK` | `true` |
+| `VITE_GATEWAY_BASE_URL` | `sync: false` (prompted on sync; provider API base URL) |
+| `VITE_GATEWAY_PUBLIC_KEY` | `sync: false` (prompted on sync; public key for browser tokenization) |
 | `VITE_POLL_INTERVAL_MS` | `1500` |
 | `VITE_POLL_MAX_ATTEMPTS` | `8` |
 
-## Real payment gateway mode
+## Real gateway mode
 
-The non-secret gateway switches live in `render.yaml`, so keep them in Git:
+`render.yaml` is configured for the real UAT sandbox (`PAYMENT_GATEWAY_DRIVER=http`).
+Add the backend base URL, public key, private key, integrity secret and events secret,
+plus the frontend base URL and public key, in the Render Dashboard (or provide them
+when the Blueprint prompts), then trigger a redeploy:
 
-1. In `render.yaml`, on the **backend** service, set:
-   - `PAYMENT_GATEWAY_DRIVER: http`
-   - `GATEWAY_BASE_URL: https://<provider-sandbox>/v1`
-2. In `render.yaml`, on the **frontend** service, set:
-   - `VITE_GATEWAY_MOCK: "false"`
-   - `VITE_GATEWAY_PUBLIC_URL: https://<provider-sandbox>/v1`
-3. In the Render Dashboard, add the secrets to the **backend** service:
-   - `GATEWAY_PUBLIC_KEY=<public key>`
-   - `GATEWAY_PRIVATE_KEY=<private key>`
-   - `GATEWAY_INTEGRITY_SECRET=<integrity secret>`
-   - `GATEWAY_EVENTS_SECRET=<webhook secret>`
-4. In the Render Dashboard, add the browser key to the **frontend** service:
-   - `VITE_GATEWAY_PUBLIC_KEY=<public key>`
-5. Commit and push `render.yaml`. The Blueprint sync redeploys both services. The
-   backend refuses to start in `http` mode when a required gateway credential is
-   missing.
-6. Configure the provider webhook URL as
-   `https://<backend-host>/api/v1/webhooks/payments`.
+- Backend service:
+  - `PAYMENT_GATEWAY_BASE_URL=<gateway API base URL>`
+  - `PAYMENT_GATEWAY_PUBLIC_KEY=<gateway public key>`
+  - `PAYMENT_GATEWAY_PRIVATE_KEY=<gateway private key>`
+  - `PAYMENT_GATEWAY_INTEGRITY_SECRET=<gateway integrity secret>`
+  - `PAYMENT_GATEWAY_EVENTS_SECRET=<gateway events secret>`
+- Frontend service:
+  - `VITE_GATEWAY_BASE_URL=<gateway API base URL>`
+  - `VITE_GATEWAY_PUBLIC_KEY=<gateway public key>`
 
-Secrets are intentionally not declared in `render.yaml`, so dashboard values survive
-Blueprint syncs. If you prefer to manage the non-secret switches from the dashboard
-instead, remove those entries from `render.yaml` first; Render preserves environment
-variables that are omitted from the Blueprint. The public gateway key is safe to expose
-to the browser, but it is still managed from the dashboard for consistency.
+After redeploying, verify `GET /api/v1/config/fees` returns a JWT-like acceptance
+token (not `fake_acceptance_token`) and that the frontend bundle does not contain
+`gatewayMock:!0`; then run a sandbox payment end to end.
+
+The base URL must match the environment of the keys (sandbox, UAT or production). It is
+always explicit and is not inferred from key prefixes.
+
+The backend refuses to start in `http` mode when a required `PAYMENT_GATEWAY_*` value is
+missing, still a placeholder (including `mock`), or mixes test, UAT and production keys.
+
+Configure the gateway events webhook URL as
+`https://<backend-host>/api/v1/webhooks/payments` and use the same events secret from your
+provider dashboard.
+
+Secrets are declared in `render.yaml` as `sync: false` without values, so nothing
+sensitive is committed and dashboard values survive Blueprint syncs. The public key is
+safe to expose to the browser, but it is still managed from the dashboard for
+consistency.
 
 ## Custom domains
 
@@ -184,6 +204,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Compose uses the `fake` gateway adapter, applies migrations and seeds the same six
-products. Render uses the native Node runtime instead of the backend container; both
-run the same compiled `dist/main.js`.
+Compose uses the local fake gateway by default, applies migrations and seeds the same
+six products. To run the real UAT sandbox set `PAYMENT_GATEWAY_DRIVER=http` and fill
+the `PAYMENT_GATEWAY_*` and `VITE_GATEWAY_*` values in `.env` with the base URL, keys and
+secrets from your provider dashboard. Render uses the native Node runtime instead of the
+backend container; both run the same compiled `dist/main.js`.

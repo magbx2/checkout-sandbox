@@ -99,6 +99,7 @@ const checkoutSlice = createSlice({
     selectProduct: (state, action: PayloadAction<{ productId: string; quantity: number }>) => {
       state.selectedProductId = action.payload.productId;
       state.quantity = action.payload.quantity;
+      state.fees = null;
       state.currentStep = 'DETAILS';
     },
     setQuantity: (state, action: PayloadAction<number>) => {
@@ -122,6 +123,7 @@ const checkoutSlice = createSlice({
     prepareRetry: (state) => {
       state.currentStep = 'DETAILS';
       state.cardMeta = null;
+      state.fees = null;
       state.termsAccepted = false;
     },
     resetCheckout: () => initialState,

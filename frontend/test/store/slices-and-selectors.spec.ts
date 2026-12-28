@@ -79,9 +79,13 @@ describe('products slice', () => {
 describe('checkout slice', () => {
   it('selects products, clamps quantities and edits the draft', () => {
     let state = checkoutReducer(undefined, { type: 'init' });
-    state = checkoutReducer(state, checkoutActions.selectProduct({ productId: 'p1', quantity: 3 }));
+    state = checkoutReducer(
+      { ...state, fees: { baseFeeInCents: 1, deliveryFeeInCents: 1, currency: 'COP', acceptanceToken: 'old', acceptancePermalink: 'https://terms' } },
+      checkoutActions.selectProduct({ productId: 'p1', quantity: 3 }),
+    );
     expect(state.currentStep).toBe('DETAILS');
     expect(state.quantity).toBe(3);
+    expect(state.fees).toBeNull();
     state = checkoutReducer(state, checkoutActions.setQuantity(0));
     expect(state.quantity).toBe(1);
     state = checkoutReducer(state, checkoutActions.setQuantity(2.9));
@@ -106,8 +110,16 @@ describe('checkout slice', () => {
     );
     state = checkoutReducer(state, checkoutActions.setTermsAccepted(true));
     expect(selectMaskedCard({ checkout: state })).toBe('VISA •••• 4242');
-    state = checkoutReducer(state, checkoutActions.prepareRetry());
-    expect(state).toMatchObject({ currentStep: 'DETAILS', cardMeta: null, termsAccepted: false });
+    state = checkoutReducer(
+      { ...state, fees: { baseFeeInCents: 1, deliveryFeeInCents: 1, currency: 'COP', acceptanceToken: 'old', acceptancePermalink: 'https://terms' } },
+      checkoutActions.prepareRetry(),
+    );
+    expect(state).toMatchObject({
+      currentStep: 'DETAILS',
+      cardMeta: null,
+      fees: null,
+      termsAccepted: false,
+    });
     state = checkoutReducer(state, checkoutActions.setStep('STATUS'));
     expect(state.currentStep).toBe('STATUS');
     expect(checkoutReducer(state, checkoutActions.resetCheckout())).toMatchObject({

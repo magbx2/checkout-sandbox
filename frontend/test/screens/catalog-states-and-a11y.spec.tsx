@@ -103,7 +103,7 @@ describe('catalog states and accessibility', () => {
     const originalMock = env.gatewayMock;
     env.gatewayMock = false;
     server.use(
-      http.post('https://sandbox.payments.example/v1/tokens/cards', () =>
+      http.post('https://gateway.test/v1/tokens/cards', () =>
         HttpResponse.json({ error: 'invalid' }, { status: 422 }),
       ),
     );

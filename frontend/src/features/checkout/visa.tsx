@@ -1,4 +1,6 @@
-const Visa = (props: any) => (
+import type { SVGProps } from 'react';
+
+const Visa = (props: SVGProps<SVGSVGElement>): JSX.Element => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     width={50}
