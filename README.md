@@ -73,22 +73,40 @@ docker compose up --build
 - Postman: `docs/postman/checkout-sandbox.postman_collection.json`
 
 `docker compose` reads the root `.env` automatically. The Compose stack starts PostgreSQL, applies migrations, seeds six demo products
-(including one low-stock item with `stock = 1` and one out-of-stock item), and runs the
-API with the deterministic fake gateway adapter. Set `PAYMENT_GATEWAY_DRIVER=http` to
-use the payment gateway sandbox.
+(including one low-stock item with `stock = 1` and one out-of-stock item), and runs
+out of the box in deterministic `fake` gateway mode with `.env.example`. For real
+sandbox payments set `PAYMENT_GATEWAY_DRIVER=http`, fill the `PAYMENT_GATEWAY_*` values
+and `VITE_GATEWAY_*` variables from the provider dashboard, then rebuild; the backend
+refuses to start in `http` mode while required values are missing or placeholders.
+
+### Live deployment
+
+- SPA: <https://checkout-sandbox-frontend.onrender.com>
+- API health: <https://checkout-sandbox-backend.onrender.com/api/v1/health>
+- Public Swagger UI: <https://checkout-sandbox-backend.onrender.com/docs>
+- Postman collection: [`docs/postman/checkout-sandbox.postman_collection.json`](./docs/postman/checkout-sandbox.postman_collection.json)
+
+> The Render services must have the `PAYMENT_GATEWAY_*` backend secrets and
+> `VITE_GATEWAY_*` frontend variables configured in the dashboard for the live app to
+> run against the UAT sandbox. For a deterministic demo without credentials, set
+> `PAYMENT_GATEWAY_DRIVER=fake`.
 
 ### Local commands
 
 ```bash
 npm --prefix backend run lint
 npm --prefix backend run typecheck
-npm --prefix backend run test:cov
+npm --prefix backend run test:cov   # requires TEST_DATABASE_URL + RUN_INTEGRATION_TESTS=true for the 80% gate
 npm --prefix backend run test:integration
 npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend run test:cov
 npm --prefix frontend run build
 ```
+
+Backend coverage includes PostgreSQL integration tests. Start a disposable database
+and pass its URL as shown in [Test coverage](#test-coverage) before running
+`test:cov`; without it the integration suites are skipped and the Jest threshold fails.
 
 ## Deploying to Render
 
@@ -103,11 +121,16 @@ SPA fallback rewrite.
 3. Keep the `development` branch and click **Apply**.
 4. Wait for the backend and frontend builds, then open the static site URL.
 
-The default configuration uses the deterministic `fake` payment gateway and mock card
-tokenization, so no secrets are needed to preview the checkout flow. The Blueprint
-defaults to Render's free plans; see the guide for the 30-day Postgres expiry and cold
-starts. See [`docs/deploy-render.md`](./docs/deploy-render.md) for URL wiring, real
-gateway credentials, custom domains, free-plan caveats and troubleshooting.
+The Blueprint defaults to the real UAT sandbox (`PAYMENT_GATEWAY_DRIVER=http`) and
+declares `PAYMENT_GATEWAY_BASE_URL`, `PAYMENT_GATEWAY_PUBLIC_KEY`,
+`PAYMENT_GATEWAY_PRIVATE_KEY`, `PAYMENT_GATEWAY_INTEGRITY_SECRET`,
+`PAYMENT_GATEWAY_EVENTS_SECRET`, `VITE_GATEWAY_BASE_URL` and `VITE_GATEWAY_PUBLIC_KEY`
+as `sync: false`, so Render prompts for them on sync and keeps them out of the
+repository. Set the backend to `fake` and leave the gateway values empty if you want a
+deterministic demo without credentials. The Blueprint defaults to Render's free plans;
+see the guide for the 30-day Postgres expiry and cold starts. See
+[`docs/deploy-render.md`](./docs/deploy-render.md) for URL wiring, gateway
+credentials, custom domains, free-plan caveats and troubleshooting.
 
 ```bash
 # Validate the Blueprint (requires the Render CLI)
@@ -130,18 +153,17 @@ render blueprints validate
 | `DATABASE_LOGGING` | Enable TypeORM query logging | `false` |
 | `BASE_FEE_IN_CENTS` | Fixed base fee in COP centavos | `300000` |
 | `DELIVERY_FEE_IN_CENTS` | Fixed delivery fee in COP centavos | `800000` |
-| `GATEWAY_BASE_URL` | Payment gateway base URL | `https://sandbox.payments.example/v1` |
-| `GATEWAY_PUBLIC_KEY` | Gateway public key | `pub_test_replace_me` |
-| `GATEWAY_PRIVATE_KEY` | Gateway private key | `prv_test_replace_me` |
-| `GATEWAY_INTEGRITY_SECRET` | SHA-256 integrity secret | `replace_me` |
-| `GATEWAY_EVENTS_SECRET` | Webhook checksum secret | `replace_me` |
-| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for the real gateway | `fake` |
+| `PAYMENT_GATEWAY_BASE_URL` | Payment gateway API base URL from the provider dashboard | required in `http` mode |
+| `PAYMENT_GATEWAY_PUBLIC_KEY` | Gateway public key (`pub_test_...`, `pub_stagtest_...` or `pub_prod_...`) | required in `http` mode |
+| `PAYMENT_GATEWAY_PRIVATE_KEY` | Gateway private key (`prv_test_...`, `prv_stagtest_...` or `prv_prod_...`) | required in `http` mode |
+| `PAYMENT_GATEWAY_INTEGRITY_SECRET` | Gateway integrity secret (`test_integrity_...`, `stagtest_integrity_...` or `prod_integrity_...`) | required in `http` mode |
+| `PAYMENT_GATEWAY_EVENTS_SECRET` | Gateway events secret (`test_events_...`, `stagtest_events_...` or `prod_events_...`) | required in `http` mode |
+| `PAYMENT_GATEWAY_DRIVER` | `fake` for local/CI or `http` for the real gateway API | `fake` |
 | `GATEWAY_POLL_MAX_ATTEMPTS` | Bounded payment polling attempts | `4` |
 | `GATEWAY_POLL_INTERVAL_MS` | Base polling backoff | `750` |
 | `VITE_API_BASE_URL` | SPA API base URL baked at build time | `http://localhost:3000/api/v1` |
-| `VITE_GATEWAY_PUBLIC_URL` | Gateway URL used for card tokenization | `https://sandbox.payments.example/v1` |
-| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | `pub_test_replace_me` |
-| `VITE_GATEWAY_MOCK` | Use deterministic local tokenization | `true` |
+| `VITE_GATEWAY_BASE_URL` | Gateway URL used for card tokenization | required for real tokenization |
+| `VITE_GATEWAY_PUBLIC_KEY` | Gateway public key used in the browser | required for real tokenization |
 | `VITE_POLL_INTERVAL_MS` | SPA polling interval | `1500` |
 | `VITE_POLL_MAX_ATTEMPTS` | SPA polling attempts | `8` |
 
@@ -191,8 +213,8 @@ deterministic:
 | `tok_test_voided_0001` | `VOIDED`, stock unchanged |
 | `tok_test_pending_0001` | `PENDING`, reconciled by polling or webhook |
 
-For the real payment gateway sandbox use its documented test cards and set
-`PAYMENT_GATEWAY_DRIVER=http`.
+For the real gateway API (sandbox, UAT sandbox or production) use the credentials and
+base URL from your provider dashboard and set `PAYMENT_GATEWAY_DRIVER=http`.
 
 
 ## Frontend (5-screen mobile-first SPA)
@@ -225,41 +247,49 @@ transaction through `GET /api/v1/transactions/:id`.
 
 ### Real gateway mode
 
-By default Compose uses deterministic local adapters: `PAYMENT_GATEWAY_DRIVER=fake` and
-`VITE_GATEWAY_MOCK=true`. To exercise the provider sandbox end to end, set these values in
-the root `.env` and rebuild:
+`.env.example` defaults to `PAYMENT_GATEWAY_DRIVER=fake` so the local demo works
+without credentials. To exercise the real sandbox, set the driver and replace the
+placeholder values with the base URL, keys and secrets from your payment provider
+dashboard:
 
 ```dotenv
 PAYMENT_GATEWAY_DRIVER=http
-GATEWAY_BASE_URL=<provider sandbox base URL>
-GATEWAY_PUBLIC_KEY=<public key>
-GATEWAY_PRIVATE_KEY=<private key>
-GATEWAY_INTEGRITY_SECRET=<integrity secret>
-GATEWAY_EVENTS_SECRET=<webhook secret>
-
-VITE_GATEWAY_MOCK=false
-VITE_GATEWAY_PUBLIC_URL=<provider sandbox base URL>
-VITE_GATEWAY_PUBLIC_KEY=<public key>
+PAYMENT_GATEWAY_BASE_URL=https://sandbox.gateway.example/v1
+PAYMENT_GATEWAY_PUBLIC_KEY=pub_test_replace_me
+PAYMENT_GATEWAY_PRIVATE_KEY=prv_test_replace_me
+PAYMENT_GATEWAY_INTEGRITY_SECRET=test_integrity_replace_me
+PAYMENT_GATEWAY_EVENTS_SECRET=test_events_replace_me
+VITE_GATEWAY_BASE_URL=https://sandbox.gateway.example/v1
+VITE_GATEWAY_PUBLIC_KEY=pub_test_replace_me
 ```
+
+Use the same base URL for `PAYMENT_GATEWAY_BASE_URL` and `VITE_GATEWAY_BASE_URL` and
+the same public key for `PAYMENT_GATEWAY_PUBLIC_KEY` and `VITE_GATEWAY_PUBLIC_KEY`, then
+rebuild so the frontend receives the browser configuration:
 
 ```bash
 docker compose up --build
 ```
 
-The backend refuses to start in `http` mode when any required gateway credential is
-missing. Card validation in the SPA is generic (VISA/MasterCard prefix, length and Luhn
-checksum); there is no card-number allowlist. Any valid VISA or MasterCard test card issued
-by the provider is accepted, tokenized directly by the provider from the browser, and the
-provider decides whether the charge is approved or declined. The API only ever receives the
-resulting token. Hardcoded numbers exist exclusively in the local mock adapter used for
-demos and tests, never in the real gateway path.
+The base URL is always explicit; it is not inferred from the keys. The public key is
+safe to expose in the browser bundle; private key, integrity secret and events secret
+must stay on the backend.
 
-Card tokenization runs directly from the browser. By default the SPA uses a local mock
-mode so `docker compose up` works without gateway credentials; set
-`VITE_GATEWAY_MOCK=false` with real public credentials to call the gateway tokenization
-endpoint. Mock card `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined,
-matching the documented sandbox cards. Numbers ending in `0002` decline, those
-ending in `0001` return an error, and any other valid Luhn number is approved.
+The backend refuses to start in `http` mode when any required `PAYMENT_GATEWAY_*` value
+is missing or still a placeholder (including `mock`), or when the keys mix test, UAT and
+production prefixes. Card validation in the SPA is generic (VISA/MasterCard prefix,
+length and Luhn checksum); there is no card-number allowlist. Any valid VISA or
+MasterCard test card accepted by the provider is tokenized directly from the browser,
+and the provider decides whether the charge is approved or declined. The API only ever
+receives the resulting token. Hardcoded numbers exist exclusively in the local mock
+adapter used for demos and tests, never in the real gateway path.
+
+Card tokenization runs directly from the browser. When `VITE_GATEWAY_PUBLIC_KEY` and
+`VITE_GATEWAY_BASE_URL` are configured the SPA calls the gateway tokenization endpoint;
+when the public key is empty or a placeholder the SPA uses deterministic local mock
+tokens. Mock card `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is
+declined, matching the documented sandbox cards. Numbers ending in `0002` decline,
+those ending in `0001` return an error, and any other valid Luhn number is approved.
 
 Frontend verification:
 
@@ -272,14 +302,14 @@ npm --prefix frontend run build
 
 ## Test coverage
 
-Backend suite: **96 tests** across unit, controller, architecture and PostgreSQL
-integration tests. Frontend suite: **58 tests** covering validations, slices, thunks,
+Backend suite: **100 tests** across unit, controller, architecture and PostgreSQL
+integration tests. Frontend suite: **62 tests** covering validations, slices, thunks,
 storage persistence, route guards, accessibility and all 5 screens.
 
 | Package | Statements | Branches | Functions | Lines |
 |---------|-----------|----------|-----------|-------|
-| backend | 96.38% | 85.04% | 94.11% | 96.44% |
-| frontend | 96.96% | 87.13% | 96.02% | 97.62% |
+| backend | 96.48% | 86.72% | 94.48% | 96.38% |
+| frontend | 97.04% | 87.77% | 95.56% | 97.53% |
 
 Coverage thresholds are enforced by Jest at 80% globally and 90% for backend domain and
 application layers. Integration tests connect to an ephemeral PostgreSQL database:

@@ -9,7 +9,7 @@ export interface AppEnvironment {
 
 const defaults: AppEnvironment = {
   apiBaseUrl: 'http://localhost:3000/api/v1',
-  gatewayPublicUrl: 'https://sandbox.payments.example/v1',
+  gatewayPublicUrl: '',
   gatewayPublicKey: '',
   gatewayMock: true,
   pollIntervalMs: 1500,

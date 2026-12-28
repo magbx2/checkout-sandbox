@@ -78,7 +78,9 @@ describe('HttpPaymentGatewayAdapter', () => {
     });
     expect(fetcher).toHaveBeenCalledWith(
       'https://gateway.test/v1/merchants/pub_test',
-      expect.objectContaining({ headers: { Authorization: 'Bearer pub_test' } }),
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer pub_test', Accept: 'application/json' },
+      }),
     );
   });
 
@@ -93,6 +95,38 @@ describe('HttpPaymentGatewayAdapter', () => {
       jest.fn().mockResolvedValue(fail(500)) as unknown as typeof fetch,
     );
     await expect(failing.getMerchantAcceptanceToken()).rejects.toThrow();
+  });
+
+  it('surfaces gateway error messages and rejects failed void requests', async () => {
+    const errorResponse = {
+      ok: false,
+      status: 422,
+      json: async () => ({
+        error: {
+          type: 'VALIDATION_ERROR',
+          reason: 'invalid_parameter',
+          messages: { token: ['is invalid'] },
+        },
+      }),
+    } as Response;
+    const failing = new HttpPaymentGatewayAdapter(
+      config,
+      jest.fn().mockResolvedValue(errorResponse) as unknown as typeof fetch,
+    );
+    await expect(failing.getMerchantAcceptanceToken()).rejects.toThrow('is invalid');
+    await expect(failing.voidTransaction('g')).rejects.toThrow('Gateway void request failed');
+
+    const reasonOnly = new HttpPaymentGatewayAdapter(
+      config,
+      jest
+        .fn()
+        .mockResolvedValue({
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { reason: 'unauthorized' } }),
+        }) as unknown as typeof fetch,
+    );
+    await expect(reasonOnly.getTransactionStatus('g')).rejects.toThrow('unauthorized');
   });
 
   it('creates charges and parses gateway results', async () => {
@@ -123,9 +157,64 @@ describe('HttpPaymentGatewayAdapter', () => {
       expect.objectContaining({ method: 'POST' }),
     );
     const init = fetcher.mock.calls[0]?.[1] as { body?: string } | undefined;
-    expect(JSON.parse(init?.body ?? '{}')).toMatchObject({
-      signature: { integrity: 'sig' },
+    const body = JSON.parse(init?.body ?? '{}') as { signature?: unknown };
+    expect(body).toMatchObject({
+      signature: 'sig',
       payment_method: { type: 'CARD', token: 'tok', installments: 1 },
+    });
+    expect(typeof body.signature).toBe('string');
+    expect(result.cardBrand).toBe('VISA');
+  });
+
+  it('refreshes a rejected single-use acceptance token and retries the charge', async () => {
+    const rejected = {
+      ok: false,
+      status: 422,
+      clone: () => ({
+        json: async () => ({
+          error: {
+            type: 'INPUT_VALIDATION_ERROR',
+            messages: { acceptance_token: ['already used'] },
+          },
+        }),
+      }),
+    } as unknown as Response;
+    const fetcher = jest
+      .fn()
+      .mockResolvedValueOnce(rejected)
+      .mockResolvedValueOnce(
+        ok({
+          data: {
+            presigned_acceptance: {
+              acceptance_token: 'fresh-token',
+              permalink: 'https://terms',
+            },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        ok({
+          data: { id: 'gateway-2', status: 'APPROVED', payment_method: { brand: 'VISA', last_four: '4242' } },
+        }),
+      );
+    const adapter = new HttpPaymentGatewayAdapter(config, fetcher as unknown as typeof fetch);
+    await expect(
+      adapter.createCharge({
+        reference: 'TX-1',
+        amountInCents: 1000,
+        currency: 'COP',
+        customerEmail: 'juan@example.com',
+        acceptanceToken: 'stale-token',
+        cardToken: 'tok',
+        installments: 1,
+        integritySignature: 'sig',
+      }),
+    ).resolves.toMatchObject({ status: 'APPROVED', gatewayTransactionId: 'gateway-2' });
+
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const retryInit = fetcher.mock.calls[2]?.[1] as { body?: string } | undefined;
+    expect(JSON.parse(retryInit?.body ?? '{}')).toMatchObject({
+      acceptance_token: 'fresh-token',
     });
   });
 
@@ -162,6 +251,12 @@ describe('HttpPaymentGatewayAdapter', () => {
     await expect(adapter.getTransactionStatus('gateway-1')).resolves.toMatchObject({
       status: 'DECLINED',
     });
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://gateway.test/v1/transactions/gateway-1',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer prv_test', Accept: 'application/json' },
+      }),
+    );
     await adapter.voidTransaction('gateway-1');
     expect(fetcher).toHaveBeenCalledWith(
       'https://gateway.test/v1/transactions/gateway-1/void',

@@ -1,4 +1,6 @@
-const MasterCard = (props: any) => (
+import type { SVGProps } from 'react';
+
+const MasterCard = (props: SVGProps<SVGSVGElement>): JSX.Element => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     width={50}

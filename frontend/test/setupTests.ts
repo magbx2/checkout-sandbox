@@ -6,7 +6,7 @@ import { server } from './msw/server';
 
 (globalThis as unknown as { __APP_ENV__: unknown }).__APP_ENV__ = {
   apiBaseUrl: 'http://localhost:3000/api/v1',
-  gatewayPublicUrl: 'https://sandbox.payments.example/v1',
+  gatewayPublicUrl: 'https://gateway.test/v1',
   gatewayPublicKey: 'pub_test',
   gatewayMock: true,
   pollIntervalMs: 0,
