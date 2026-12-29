@@ -164,12 +164,14 @@ describe('checkout slice', () => {
       },
     };
     expect(selectSubtotal(withDraft)).toBe(2000000);
-    expect(selectFeeTotals(withDraft)).toEqual({
+    const totals = selectFeeTotals(withDraft);
+    expect(totals).toEqual({
       subtotalInCents: 2000000,
       baseFeeInCents: 300000,
       deliveryFeeInCents: 800000,
       totalInCents: 3100000,
     });
+    expect(selectFeeTotals(withDraft)).toBe(totals);
     expect(selectMaskedCard(withDraft)).toBeNull();
     const empty = {
       ...state,

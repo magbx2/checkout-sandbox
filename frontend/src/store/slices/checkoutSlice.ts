@@ -1,4 +1,4 @@
-import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '../../services/apiClient';
 import { tokenizeCard, type CardInput } from '../../services/gatewayTokenizer';
 import { volatileCardSession, type VolatileCardTokenPayload } from '../../services/volatileCardSession';
@@ -154,25 +154,29 @@ export const selectSubtotal = (state: {
   const product = state.products.items.find((item) => item.id === state.checkout.selectedProductId);
   return product ? product.priceInCents * state.checkout.quantity : 0;
 };
-export const selectFeeTotals = (state: {
-  checkout: CheckoutState;
-  products: { items: import('../../types').ProductView[] };
-}): {
-  subtotalInCents: number;
-  baseFeeInCents: number;
-  deliveryFeeInCents: number;
-  totalInCents: number;
-} => {
-  const subtotalInCents = selectSubtotal(state);
-  const baseFeeInCents = state.checkout.fees?.baseFeeInCents ?? 0;
-  const deliveryFeeInCents = state.checkout.fees?.deliveryFeeInCents ?? 0;
-  return {
+const selectBaseFee = (state: { checkout: CheckoutState }): number =>
+  state.checkout.fees?.baseFeeInCents ?? 0;
+const selectDeliveryFee = (state: { checkout: CheckoutState }): number =>
+  state.checkout.fees?.deliveryFeeInCents ?? 0;
+
+export const selectFeeTotals = createSelector(
+  [selectSubtotal, selectBaseFee, selectDeliveryFee],
+  (
+    subtotalInCents,
+    baseFeeInCents,
+    deliveryFeeInCents,
+  ): {
+    subtotalInCents: number;
+    baseFeeInCents: number;
+    deliveryFeeInCents: number;
+    totalInCents: number;
+  } => ({
     subtotalInCents,
     baseFeeInCents,
     deliveryFeeInCents,
     totalInCents: subtotalInCents + baseFeeInCents + deliveryFeeInCents,
-  };
-};
+  }),
+);
 export const selectMaskedCard = (state: { checkout: CheckoutState }): string | null =>
   state.checkout.cardMeta
     ? `${state.checkout.cardMeta.cardBrand} •••• ${state.checkout.cardMeta.cardLast4}`

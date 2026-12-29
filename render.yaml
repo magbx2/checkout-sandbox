@@ -6,9 +6,11 @@
 #   backend   -> Render Web Service (NestJS, native Node runtime)
 #   database  -> Render Postgres
 #
-# Service URLs are wired with fromService + RENDER_EXTERNAL_URL, so no
-# *.onrender.com URL is hardcoded here. Render resolves the references on
-# Blueprint sync and may redeploy the backend once the frontend URL exists.
+# Service URLs are wired with fromService + RENDER_EXTERNAL_URL. Render resolves
+# the references on Blueprint sync and may redeploy the backend once the frontend
+# URL exists. The build command keeps a fallback to the public backend URL so a
+# stale or unresolved cross-service reference cannot silently produce a relative
+# /api/v1 base URL (which the static-site SPA rewrite would answer with HTML).
 #
 # For a detailed walkthrough see docs/deploy-render.md.
 
@@ -18,7 +20,10 @@ services:
     runtime: static
     branch: development
     rootDir: frontend
-    buildCommand: npm ci --include=dev && VITE_API_BASE_URL="$BACKEND_URL/api/v1" npm run build
+    buildCommand: >-
+      npm ci --include=dev &&
+      BACKEND_ORIGIN="${BACKEND_URL:-https://checkout-sandbox-backend.onrender.com}" &&
+      VITE_API_BASE_URL="${BACKEND_ORIGIN%/}/api/v1" npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: checksPass
     buildFilter:

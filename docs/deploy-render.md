@@ -49,12 +49,22 @@ Service URLs are not committed. The Blueprint uses cross-service references:
 | Variable | Service | Source |
 |----------|---------|--------|
 | `BACKEND_URL` | frontend (build time) | backend `RENDER_EXTERNAL_URL` |
-| `VITE_API_BASE_URL` | frontend (build time) | `$BACKEND_URL/api/v1`, set by `buildCommand` |
+| `VITE_API_BASE_URL` | frontend (build time) | `${BACKEND_URL%/}/api/v1`, set by `buildCommand` |
 | `FRONTEND_ORIGIN` | backend (runtime) | frontend `RENDER_EXTERNAL_URL` |
 | `DATABASE_URL` | backend (runtime) | `fromDatabase: checkout-sandbox-db` |
 
+The frontend build command falls back to `https://checkout-sandbox-backend.onrender.com`
+when `BACKEND_URL` is empty or unresolved, so the SPA never ships with a relative
+`/api/v1` base URL. Update that fallback if you rename the backend service or move it
+to a custom domain.
+
 `VITE_*` values are baked into the static bundle at build time. Changing the backend
 URL or any `VITE_*` value requires a frontend redeploy.
+
+The frontend host only serves the static bundle: its `/* -> /index.html` rewrite is
+what makes client-side routes work. Calling `/api/v1/*` on the frontend host returns
+`index.html` by design; API requests must go to the backend host
+(`https://checkout-sandbox-backend.onrender.com/api/v1/*`).
 
 ## Backend environment variables
 
@@ -189,7 +199,8 @@ database `plan` to `0.1c-256mb` (or larger). See Render's
 | Symptom | Cause / fix |
 |---------|-------------|
 | Browser shows a CORS error | `FRONTEND_ORIGIN` is empty or stale. Redeploy the backend after the frontend URL is assigned. |
-| API requests return `404` from the static site | The frontend was built without `BACKEND_URL`; redeploy the frontend. |
+| `/api/v1/*` on the frontend URL returns `index.html` with HTTP 200 | Expected: the static site rewrites all paths to `index.html`. Call the backend URL instead. |
+| The SPA itself gets HTML instead of JSON from the API | The frontend bundle was built with a relative `/api/v1` base URL, so requests hit the static site. Redeploy the frontend after a Blueprint sync (or set `BACKEND_URL` / `VITE_API_BASE_URL` explicitly) and verify the bundle contains the backend `onrender.com` URL. |
 | `tsc: not found` during build | `NODE_ENV=production` was set at build time. The Blueprint uses `npm ci --include=dev`; do not set `NODE_ENV` as a service environment variable. |
 | `No open ports detected` | The process must read `process.env.PORT` and bind `0.0.0.0`. The NestJS bootstrap already does this. |
 | Database connection refused | Confirm the service and database are in the same region and `DATABASE_URL` uses the internal `fromDatabase` connection string. |
