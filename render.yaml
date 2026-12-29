@@ -6,9 +6,11 @@
 #   backend   -> Render Web Service (NestJS, native Node runtime)
 #   database  -> Render Postgres
 #
-# Service URLs are wired with fromService + RENDER_EXTERNAL_URL, so no
-# *.onrender.com URL is hardcoded here. Render resolves the references on
-# Blueprint sync and may redeploy the backend once the frontend URL exists.
+# Service URLs are wired with fromService + RENDER_EXTERNAL_URL. Render resolves
+# the references on Blueprint sync and may redeploy the backend once the frontend
+# URL exists. The build command keeps a fallback to the public backend URL so a
+# stale or unresolved cross-service reference cannot silently produce a relative
+# /api/v1 base URL (which the static-site SPA rewrite would answer with HTML).
 #
 # For a detailed walkthrough see docs/deploy-render.md.
 
@@ -18,7 +20,10 @@ services:
     runtime: static
     branch: development
     rootDir: frontend
-    buildCommand: npm ci --include=dev && VITE_API_BASE_URL="$BACKEND_URL/api/v1" npm run build
+    buildCommand: >-
+      npm ci --include=dev &&
+      BACKEND_ORIGIN="${BACKEND_URL:-https://checkout-sandbox-backend.onrender.com}" &&
+      VITE_API_BASE_URL="${BACKEND_ORIGIN%/}/api/v1" npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: checksPass
     buildFilter:
@@ -35,17 +40,17 @@ services:
           type: web
           name: checkout-sandbox-backend
           envVarKey: RENDER_EXTERNAL_URL
-      - key: VITE_GATEWAY_PUBLIC_URL
-        value: https://sandbox.payments.example/v1
-      - key: VITE_GATEWAY_MOCK
-        value: "true"
       - key: VITE_POLL_INTERVAL_MS
         value: "1500"
       - key: VITE_POLL_MAX_ATTEMPTS
         value: "8"
-      # Real gateway tokenization: set VITE_GATEWAY_MOCK and
-      # VITE_GATEWAY_PUBLIC_URL here, add VITE_GATEWAY_PUBLIC_KEY in the Render
-      # Dashboard, then redeploy this service.
+      # Prompted on Blueprint sync and managed from the Render Dashboard
+      # (never committed). Set the base URL and matching public key from your
+      # payment provider dashboard.
+      - key: VITE_GATEWAY_BASE_URL
+        sync: false
+      - key: VITE_GATEWAY_PUBLIC_KEY
+        sync: false
     routes:
       - type: rewrite
         source: /*
@@ -97,9 +102,7 @@ services:
           name: checkout-sandbox-frontend
           envVarKey: RENDER_EXTERNAL_URL
       - key: PAYMENT_GATEWAY_DRIVER
-        value: fake
-      - key: GATEWAY_BASE_URL
-        value: https://sandbox.payments.example/v1
+        value: http
       - key: GATEWAY_POLL_MAX_ATTEMPTS
         value: "4"
       - key: GATEWAY_POLL_INTERVAL_MS
@@ -108,10 +111,18 @@ services:
         value: "300000"
       - key: DELIVERY_FEE_IN_CENTS
         value: "800000"
-      # Real gateway mode: set PAYMENT_GATEWAY_DRIVER=http and GATEWAY_BASE_URL
-      # here, then add these secrets in the Render Dashboard (never commit them):
-      #   GATEWAY_PUBLIC_KEY, GATEWAY_PRIVATE_KEY,
-      #   GATEWAY_INTEGRITY_SECRET, GATEWAY_EVENTS_SECRET
+      # Prompted on Blueprint sync and managed from the Render Dashboard
+      # (never committed). Required while PAYMENT_GATEWAY_DRIVER=http.
+      - key: PAYMENT_GATEWAY_BASE_URL
+        sync: false
+      - key: PAYMENT_GATEWAY_PUBLIC_KEY
+        sync: false
+      - key: PAYMENT_GATEWAY_PRIVATE_KEY
+        sync: false
+      - key: PAYMENT_GATEWAY_INTEGRITY_SECRET
+        sync: false
+      - key: PAYMENT_GATEWAY_EVENTS_SECRET
+        sync: false
 
 databases:
   - name: checkout-sandbox-db

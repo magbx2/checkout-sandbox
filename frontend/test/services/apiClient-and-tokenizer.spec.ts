@@ -2,11 +2,12 @@ import { HttpResponse, http } from 'msw';
 import { ApiError, apiClient } from '../../src/services/apiClient';
 import { tokenizeCard } from '../../src/services/gatewayTokenizer';
 import { env } from '../../src/config/env';
+import { resolveGatewayBuildConfig } from '../../src/config/gatewayEnv';
 import { server } from '../msw/server';
 import { products } from '../msw/handlers';
 
 const API = 'http://localhost:3000/api/v1';
-const GATEWAY = 'https://sandbox.payments.example/v1';
+const GATEWAY = 'https://gateway.test/v1';
 
 describe('apiClient', () => {
   it('reads products, product detail and fees', async () => {
@@ -107,10 +108,12 @@ describe('gateway tokenization', () => {
   };
   const originalMock = env.gatewayMock;
   const originalKey = env.gatewayPublicKey;
+  const originalUrl = env.gatewayPublicUrl;
 
   afterEach(() => {
     env.gatewayMock = originalMock;
     env.gatewayPublicKey = originalKey;
+    env.gatewayPublicUrl = originalUrl;
   });
 
   it('maps local mock test cards to deterministic tokens', async () => {
@@ -149,10 +152,14 @@ describe('gateway tokenization', () => {
     });
   });
 
-  it('requires a public key when mock mode is disabled', async () => {
+  it('requires a public key and base URL when mock mode is disabled', async () => {
     env.gatewayMock = false;
     env.gatewayPublicKey = '';
     await expect(tokenizeCard(card, 1)).rejects.toThrow('VITE_GATEWAY_PUBLIC_KEY');
+
+    env.gatewayPublicKey = 'pub_test_real';
+    env.gatewayPublicUrl = '';
+    await expect(tokenizeCard(card, 1)).rejects.toThrow('VITE_GATEWAY_BASE_URL');
   });
 
   it('rejects failed real gateway tokenization', async () => {
@@ -163,5 +170,58 @@ describe('gateway tokenization', () => {
       ),
     );
     await expect(tokenizeCard(card, 1)).rejects.toThrow('No fue posible tokenizar');
+  });
+});
+
+describe('gateway build environment resolution', () => {
+  it('keeps mock tokenization when the public key is a placeholder', () => {
+    expect(
+      resolveGatewayBuildConfig({
+        VITE_GATEWAY_PUBLIC_KEY: 'pub_stagtest_replace_me',
+        VITE_GATEWAY_BASE_URL: 'https://uat.gateway.test/v1',
+      }),
+    ).toEqual({
+      gatewayPublicUrl: 'https://uat.gateway.test/v1',
+      gatewayPublicKey: 'pub_stagtest_replace_me',
+      gatewayMock: true,
+    });
+  });
+
+  it('keeps mock tokenization for the placeholder mock API key', () => {
+    expect(
+      resolveGatewayBuildConfig({
+        VITE_GATEWAY_PUBLIC_KEY: 'mock',
+        VITE_GATEWAY_BASE_URL: 'https://sandbox.gateway.test/v1',
+      }),
+    ).toEqual({
+      gatewayPublicUrl: 'https://sandbox.gateway.test/v1',
+      gatewayPublicKey: 'mock',
+      gatewayMock: true,
+    });
+  });
+
+  it('enables real tokenization when a real key and base URL are configured', () => {
+    expect(
+      resolveGatewayBuildConfig({
+        VITE_GATEWAY_PUBLIC_KEY: 'pub_test_real_key',
+        VITE_GATEWAY_BASE_URL: 'https://sandbox.gateway.test/v1',
+      }),
+    ).toEqual({
+      gatewayPublicUrl: 'https://sandbox.gateway.test/v1',
+      gatewayPublicKey: 'pub_test_real_key',
+      gatewayMock: false,
+    });
+  });
+
+  it('leaves the base URL empty when it is not configured', () => {
+    expect(
+      resolveGatewayBuildConfig({
+        VITE_GATEWAY_PUBLIC_KEY: 'pub_test_real_key',
+      }),
+    ).toEqual({
+      gatewayPublicUrl: '',
+      gatewayPublicKey: 'pub_test_real_key',
+      gatewayMock: false,
+    });
   });
 });

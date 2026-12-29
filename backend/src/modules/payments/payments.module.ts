@@ -14,9 +14,9 @@ import { ConfigController } from './interface/config.controller';
     {
       provide: PAYMENT_GATEWAY,
       useFactory: (config: AppConfig): PaymentGatewayPort =>
-        config.paymentGatewayDriver === 'http'
-          ? new HttpPaymentGatewayAdapter(config)
-          : new FakePaymentGatewayAdapter(),
+        config.paymentGatewayDriver === 'fake'
+          ? new FakePaymentGatewayAdapter()
+          : new HttpPaymentGatewayAdapter(config),
       inject: [APP_CONFIG],
     },
     {

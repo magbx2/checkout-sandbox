@@ -45,7 +45,7 @@ describe('5-screen approved checkout flow', () => {
     expect(await screen.findByRole('dialog', { name: 'Tarjeta y entrega' })).toBeInTheDocument();
     await fillDetails(user);
     expect(screen.getByLabelText('Número de tarjeta')).toHaveValue('4242 4242 4242 4242');
-    expect(screen.getByTestId('card-brand-logo')).toHaveTextContent('VISA');
+    expect(screen.getByTestId('card-brand-logo')).toHaveAttribute('aria-label', 'Tarjeta VISA');
 
     await user.click(screen.getByRole('button', { name: 'Continuar al resumen' }));
 
